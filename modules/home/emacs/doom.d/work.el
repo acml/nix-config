@@ -9,7 +9,7 @@
 ;; Version: 1.0.0
 ;; Keywords: development projectile magit compression
 ;; Homepage: https://github.com/acml/nix-config
-;; Package-Requires: ((emacs "27.1") (projectile "2.0") (magit "3.0") (gptel "0.1"))
+;; Package-Requires: ((emacs "31.1") (projectile "2.0") (magit "3.0") (gptel "0.9.9.6"))
 ;;
 ;; This file is not part of GNU Emacs.
 ;;
@@ -33,7 +33,7 @@
 (defconst work-project-config-file "proj.default.ini"
   "Name of the project configuration file.")
 
-(defconst work-makefile-extensions '("\\.igt" "/GNUoptionsfile\\'")
+(defconst work-makefile-extensions '("\\.igt\\'" "/GNUoptionsfile\\'")
   "File patterns that should use 'makefile-gmake-mode'.")
 
 (defconst work-lzma-excluded-files '("Makefile.lzma")
@@ -48,7 +48,7 @@
   "Parse INI file at FILE-PATH and return an alist of key-value pairs.
 Cached by file modification time."
   (when-let* ((attrs     (file-attributes file-path))
-              (mtime     (file-attribute-modification-time attrs))
+              (mtime     (float-time (file-attribute-modification-time attrs)))
               (cache-key (cons file-path mtime)))
     (or (gethash cache-key work--ini-cache)
         (condition-case err
@@ -57,7 +57,7 @@ Cached by file modification time."
               (let (parsed)
                 (goto-char (point-min))
                 (while (re-search-forward
-                        "^\\s-*\\([^#;\n=]+\\)\\s-*=\\s-*\\([^\n]*\\)$"
+                        "^\\s-*\\([^#;\n=]+\\)\\s-*=\\([^\n]*\\)$"
                         nil t)
                   (let ((key   (string-trim (match-string 1)))
                         (value (string-trim (match-string 2))))
@@ -109,7 +109,8 @@ Returns a list of directory paths suitable for `magit-repository-directories`."
           (let ((parsed-xml (xml-parse-file xml-file)))
             (dolist (node (xml-get-children (car parsed-xml) 'component))
               (when-let ((folder (xml-get-attribute-or-nil node 'folder)))
-                (push (cons (expand-file-name (concat project-root folder)) 0) repositories))))
+                (push (cons (expand-file-name (string-remove-prefix "/" folder) project-root) 0)
+                      repositories))))
         (error
          (message "Error parsing XML file %s: %s" xml-file (error-message-string err)))))
 
@@ -142,8 +143,8 @@ Returns a list of directory paths suitable for `magit-repository-directories`."
          (magit-repository-directories (or dirs magit-repository-directories))
          (buf (apply fn args)))
     (when dirs
-      (with-current-buffer (or buf (get-buffer "*Magit Repositories*"))
-        (setq work--magit-repo-dirs dirs)))
+      (when-let ((b (or buf (get-buffer "*Magit Repositories*"))))
+        (with-current-buffer b (setq work--magit-repo-dirs dirs))))
     buf))
 
 (defadvice! work--enhance-magit-repolist-refresh (fn &rest args)
@@ -158,8 +159,8 @@ Returns a list of directory paths suitable for `magit-repository-directories`."
 (defun work--project-has-files-p (required-files excluded-files &optional dir)
   "Check if project has REQUIRED-FILES but not EXCLUDED-FILES in DIR.
 DIR defaults to current project root."
-  (and (apply #'projectile-verify-files required-files (list dir))
-       (not (apply #'projectile-verify-files excluded-files (list dir)))))
+  (and (projectile-verify-files required-files dir)
+       (not (cl-some (lambda (f) (projectile-verify-file f dir)) excluded-files))))
 
 (after! projectile
   (add-to-list 'projectile-project-root-files-bottom-up "cp1200")
@@ -227,8 +228,8 @@ DIR defaults to current project root."
 
 (defadvice! work--jka-compr-skip-excluded (fn filename)
   :around #'jka-compr-get-compression-info
-  (unless (gethash (file-name-nondirectory filename)
-                   work-lzma-excluded-set)
+  (unless (and filename
+               (gethash (file-name-nondirectory filename) work-lzma-excluded-set))
     (funcall fn filename)))
 
 ;;; Search Integration
@@ -254,8 +255,9 @@ DIR defaults to current project root."
     (when (fboundp 'macher-install) (macher-install))))
 
 (after! dirvish
-  (setq dirvish-quick-access-entries
-        (append dirvish-quick-access-entries '(("c" "/smb:z004cvhz%ad001.siemens.net@tristkfilesrv:/Data/008_Projects/CP1200/" "CP1200")))))
+  (add-to-list 'dirvish-quick-access-entries
+               '("c" "/smb:z004cvhz%ad001.siemens.net@tristkfilesrv:/Data/008_Projects/CP1200/" "CP1200")
+               'append))
 
 (provide 'work)
 ;;; work.el ends here
