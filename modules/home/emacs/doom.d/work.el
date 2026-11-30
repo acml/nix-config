@@ -47,8 +47,7 @@
 (defun work--parse-ini-file (file-path)
   "Parse INI file at FILE-PATH and return an alist of key-value pairs.
 Cached by file modification time."
-  (when-let* ((file-path file-path)
-              (attrs     (file-attributes file-path))
+  (when-let* ((attrs     (file-attributes file-path))
               (mtime     (file-attribute-modification-time attrs))
               (cache-key (cons file-path mtime)))
     (or (gethash cache-key work--ini-cache)
@@ -58,7 +57,7 @@ Cached by file modification time."
               (let (parsed)
                 (goto-char (point-min))
                 (while (re-search-forward
-                        "^\\s-*\\([^#;\n=]+\\)\\s-*=\\s-*\\([^\n]*\\)\\s-*$"
+                        "^\\s-*\\([^#;\n=]+\\)\\s-*=\\s-*\\([^\n]*\\)$"
                         nil t)
                   (let ((key   (string-trim (match-string 1)))
                         (value (string-trim (match-string 2))))
@@ -84,55 +83,74 @@ Returns nil if configuration is not found or invalid."
   "Get the project configuration XML file path from PROJECT-ROOT.
 Returns nil if configuration is not found."
   (when-let* ((config-file (expand-file-name work-project-config-file project-root))
-              (parsed-values (work--parse-ini-file config-file))
-              (project-config (cdr (assoc 'projectConfig parsed-values)))
-              (main-folder (work--get-project-main-folder project-root)))
+              (parsed (work--parse-ini-file config-file))
+              (project-config (cdr (assoc 'projectConfig parsed)))
+              (main-folder (string-trim (or (cdr (assoc 'mainFolders parsed)) "") "\"" "\"")))
     (expand-file-name project-config (expand-file-name main-folder project-root))))
 
 ;;; Magit Integration
 
-(defvar magit-repository-directories)
+(defvar-local work--magit-repo-dirs nil
+  "Repository directories computed for this repolist buffer.")
 
-(defvar work--magit-repo-cache (make-hash-table :test 'equal))
+(defvar work--magit-repo-cache (make-hash-table :test 'equal)
+  "Cache of magit repository directory lists, keyed by (project-root . xml-mtime).")
 
 (defun work--collect-magit-repositories (project-root main-folder xml-file)
   "Collect repository directories from PROJECT-ROOT, MAIN-FOLDER, and XML-FILE.
 Returns a list of directory paths suitable for `magit-repository-directories`."
   (let ((repositories '()))
     ;; Add main folder
-    (push (cons (expand-file-name (concat project-root main-folder)) 0) repositories)
+    (push (cons (expand-file-name main-folder project-root) 0) repositories)
 
     ;; Parse XML and add component folders
     (when (and xml-file (file-readable-p xml-file))
       (condition-case err
           (let ((parsed-xml (xml-parse-file xml-file)))
             (dolist (node (xml-get-children (car parsed-xml) 'component))
-              (when-let ((folder (xml-get-attribute node 'folder)))
+              (when-let ((folder (xml-get-attribute-or-nil node 'folder)))
                 (push (cons (expand-file-name (concat project-root folder)) 0) repositories))))
         (error
          (message "Error parsing XML file %s: %s" xml-file (error-message-string err)))))
 
     repositories))
 
+(defun work--magit-project-repo-dirs ()
+  "Compute repo dirs for the current project, or nil."
+  (when-let* ((project-root (projectile-project-root))
+              (main-folder  (work--get-project-main-folder project-root))
+              (xml-file     (work--get-project-config-path project-root))
+              (key (cons project-root
+                         (float-time
+                          (file-attribute-modification-time
+                           (file-attributes xml-file))))))
+    (or (gethash key work--magit-repo-cache)
+        (progn
+          (my/cache-cap! work--magit-repo-cache 32)
+          (puthash key
+                   (work--collect-magit-repositories
+                    project-root main-folder xml-file)
+                   work--magit-repo-cache)))))
+
 (defadvice! work--enhance-magit-repositories (fn &rest args)
   "Use project-specific repository directories when available."
   :around #'magit-repolist-setup
+  (let* ((dirs (or (work--magit-project-repo-dirs)
+                   ;; re-invoked from inside the repolist buffer
+                   (and (derived-mode-p 'magit-repolist-mode)
+                        work--magit-repo-dirs)))
+         (magit-repository-directories (or dirs magit-repository-directories))
+         (buf (apply fn args)))
+    (when dirs
+      (with-current-buffer (or buf (get-buffer "*Magit Repositories*"))
+        (setq work--magit-repo-dirs dirs)))
+    buf))
+
+(defadvice! work--enhance-magit-repolist-refresh (fn &rest args)
+  "Keep project-specific repo dirs on refresh (`g')."
+  :around #'magit-repolist-refresh
   (let ((magit-repository-directories
-         (or (when-let* ((project-root (projectile-project-root))
-                         (main-folder  (work--get-project-main-folder project-root))
-                         (xml-file     (work--get-project-config-path project-root))
-                         (key          (cons project-root
-                                             (float-time
-                                              (file-attribute-modification-time
-                                               (file-attributes xml-file))))))
-               (or (gethash key work--magit-repo-cache)
-                   (progn
-                     (my/cache-cap! work--magit-repo-cache 32)
-                     (puthash key
-                              (work--collect-magit-repositories
-                               project-root main-folder xml-file)
-                              work--magit-repo-cache))))
-             magit-repository-directories)))
+         (or work--magit-repo-dirs magit-repository-directories)))
     (apply fn args)))
 
 ;;; Projectile Integration
