@@ -141,13 +141,13 @@ let
       (melpaBuild {
         ename = "emureader";
         pname = "emureader";
-        version = "20261128";
+        version = "20261130";
         src = pkgs.fetchFromGitea {
           domain = "codeberg.org";
           owner = "MonadicSheep";
           repo = "emureader";
-          rev = "7da7e24e3e44cf14d892c387b3bddaec48f63d5b";
-          hash = "sha256-w/CfmlKZ+4jg4O+W1p5B8MJ/ZRknszcHmzD+cJf/BA0=";
+          rev = "d3fda4e087971e3bdcf2df48d3359e214e24f737";
+          hash = "sha256-b27+A1n9iMqB1sMxQ9ULDfjKs5wlOiuFwUvjgCYnT5c=";
         };
         files = ''(:defaults "emureader-dyn.so")'';
         nativeBuildInputs = with pkgs; [ pkg-config ];
