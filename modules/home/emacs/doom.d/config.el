@@ -1099,6 +1099,8 @@ buffer.  Buffers still get envrc via =envrc-mode' when visited."
      (treemacs-follow-mode)
      (treemacs-filewatch-mode))))
 
+(load! "speedbar-config")
+
 (use-package! turkish :commands (turkish-mode))
 
 (after! vterm
