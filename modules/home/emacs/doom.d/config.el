@@ -517,7 +517,8 @@ ARGS is the raw argument list (STRING &optional TRANS-CASE)."
                                        ("t" "~/.local/share/Trash/files/" "TrashCan")
                                        ("w" "~/Work/"                     "Work"))
         dirvish-subtree-prefix "  "
-        dirvish-subtree-state-style 'nerd)
+        dirvish-subtree-state-style 'nerd
+        dirvish-window-fringe 8)
   ;; (dirvish-peek-mode)
   (advice-add #'dirvish-side :before
               (defun my/dirvish-side-follow-bootstrap (&rest _)
@@ -613,7 +614,18 @@ ARGS is the raw argument list (STRING &optional TRANS-CASE)."
         modus-themes-to-toggle '(ef-eagle ef-dark)
         modus-themes-common-palette-overrides
         '((border-mode-line-active unspecified)
-          (border-mode-line-inactive unspecified))))
+          (border-mode-line-inactive unspecified)))
+  (modus-themes-with-colors
+    (custom-set-faces
+     ;; Make foreground the same as background for a uniform bar on
+     ;; Doom Emacs.
+     ;;
+     ;; Doom should not be implementing such hacks because themes
+     ;; cannot support them:
+     ;; <https://protesilaos.com/codelog/2022-08-04-doom-git-gutter-modus-themes/>.
+     `(git-gutter-fr:added ((,c :foreground ,bg-added-intense)))
+     `(git-gutter-fr:deleted ((,c :foreground ,bg-removed-intense)))
+     `(git-gutter-fr:modified ((,c :foreground ,bg-changed-intense))))))
 
 ;; (after! expand-region
 ;;   (define-key evil-visual-state-map (kbd "v") 'er/expand-region))
