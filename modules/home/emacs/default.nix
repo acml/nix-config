@@ -77,15 +77,15 @@ let
     ++ [
       (
         let
-          zig = pkgs.zig_0_16;
+          zig = pkgs.zig_0_17;
           pname = "ghostel";
-          version = "20261029";
+          version = "20261201";
 
           src = pkgs.fetchFromGitHub {
             owner = "dakra";
             repo = "ghostel";
-            rev = "29e1fa1836af184c48ed5aba2f33ceaf698ef8e4";
-            hash = "sha256-3vJ/XeXf4w8HNy8e9FvN9z6xZJ+UnRl3kgbVLbvBiIU=";
+            rev = "71f17de750e52e89f2182937c60f02096f4858ac";
+            hash = "sha256-DHH+SBC1mNdtMFL+VihazL9BshNA/iUZ/JqhL7dDDF0=";
           };
 
           module = pkgs.stdenv.mkDerivation (finalAttrs: {
@@ -94,7 +94,7 @@ let
             deps = zig.fetchDeps {
               inherit (finalAttrs) src pname version;
               fetchAll = true;
-              hash = "sha256-BZzOCIY/3kkpYN115YLeu8snFqW77cJBXF+z+cpNYLk=";
+              hash = "sha256-3pDE8/KCzHR08VqAHJR6rdMOGARCyH0tc5UTOeCvs14=";
             };
             nativeBuildInputs = [ zig ] ++ lib.optionals pkgs.stdenv.hostPlatform.isDarwin [ xcbuild ];
             env.EMACS_INCLUDE_DIR = "${emacs}/include";
@@ -322,8 +322,6 @@ lib.mkMerge [
           (aspellWithDicts (
             dicts: with dicts; [
               en
-              en-computers
-              en-science
               tr
             ]
           ))
