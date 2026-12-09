@@ -399,6 +399,16 @@ lib.mkMerge [
         ;
     };
 
+    home.sessionVariables.FONTCONFIG_FILE = "${config.xdg.configHome}/fontconfig/fonts.conf";
+    xdg.configFile."fontconfig/fonts.conf".text = ''
+      <?xml version="1.0" encoding="UTF-8"?>
+      <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+      <fontconfig>
+      <include>${pkgs.fontconfig.out}/etc/fonts/fonts.conf</include>
+      <include ignore_missing="yes" prefix="xdg">fontconfig/conf.d</include>
+      </fontconfig>
+    '';
+
     xdg = {
       configFile."doom" = {
         source = ./doom.d;
