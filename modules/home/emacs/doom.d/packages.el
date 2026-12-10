@@ -70,6 +70,7 @@
 (package! ll-debug)
 (package! macher :recipe (:host github :repo "kmontag/macher"))
 (package! magit-todos)
+(package! multi-magit :recipe (:host github :repo "luismbo/multi-magit"))
 (package! mixed-pitch)
 (package! modus-themes)
 (package! obvious :recipe (:host github :repo "alphapapa/obvious.el"))

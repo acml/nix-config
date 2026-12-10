@@ -154,6 +154,38 @@ Returns a list of directory paths suitable for `magit-repository-directories`."
          (or work--magit-repo-dirs magit-repository-directories)))
     (apply fn args)))
 
+;;; Multi-Magit Integration
+
+(after! multi-magit
+  (defun work--multi-magit-repo-dirs ()
+    "Project repo dirs, falling back to the buffer-local ones."
+    (or (work--magit-project-repo-dirs)
+        (and (derived-mode-p 'multi-magit-repolist-mode
+                             'multi-magit-branchlist-mode)
+             work--magit-repo-dirs)))
+
+  (defadvice! work--enhance-multi-magit-repositories (fn &rest args)
+    "Use project-specific repository directories in multi-magit repolist."
+    :around #'multi-magit-list-repositories
+    (let* ((dirs (work--multi-magit-repo-dirs))
+           (magit-repository-directories (or dirs magit-repository-directories))
+           (res (apply fn args)))
+      (when dirs
+        (when-let ((b (get-buffer "*Multi-Magit Repositories*")))
+          (with-current-buffer b (setq work--magit-repo-dirs dirs))))
+      res))
+
+  (defadvice! work--enhance-multi-magit-branches (fn &rest args)
+    "Use project-specific repository directories in multi-magit branchlist."
+    :around #'multi-magit-list-branches
+    (let* ((dirs (work--multi-magit-repo-dirs))
+           (magit-repository-directories (or dirs magit-repository-directories))
+           (res (apply fn args)))
+      (when dirs
+        (when-let ((b (get-buffer "*Multi-Magit Branches*")))
+          (with-current-buffer b (setq work--magit-repo-dirs dirs))))
+      res)))
+
 ;;; Projectile Integration
 
 (defun work--project-has-files-p (required-files excluded-files &optional dir)

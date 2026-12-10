@@ -861,6 +861,11 @@ the sequences will be lost."
                 magit-todos-update    t
                 magit-todos-scanner   #'magit-todos--scan-with-rg))
 
+(use-package! multi-magit
+  :defer t
+  :init
+  (map! (:leader :desc "Multi Magit" "g m" #'multi-magit-status)))
+
 (after! git-commit
   (setq git-commit-summary-max-length 68))
 
@@ -1029,19 +1034,20 @@ buffer.  Buffers still get envrc via =envrc-mode' when visited."
         proced-auto-update-interval 2
         proced-descend t))
 
-(setq ;; projectile-switch-project-action 'projectile-dired
- projectile-project-root-functions '(projectile-root-local
-                                     projectile-root-marked
-                                     projectile-root-top-down
-                                     projectile-root-bottom-up
-                                     projectile-root-top-down-recurring)
- projectile-enable-caching t
- projectile-enable-cmake-presets t
- projectile-project-search-path '(("~/.nix-config/" . 0)
-                                  ("~/Projects" . 3)
-                                  ("~/Work" . 2)))
-
-(after! projectile
+(use-package! projectile
+  :config
+  (setq ;; projectile-switch-project-action 'projectile-dired
+   projectile-project-root-functions '(projectile-root-local
+                                       projectile-root-marked
+                                       projectile-root-top-down
+                                       projectile-root-bottom-up
+                                       projectile-root-top-down-recurring)
+   projectile-enable-caching t
+   projectile-enable-cmake-presets t
+   projectile-ignored-projects '("~/" "/nix/store/")
+   projectile-project-search-path '(("~/.nix-config/" . 0)
+                                    ("~/Projects/" . 3)
+                                    ("~/Work/" . 2)))
   (projectile-register-project-type
    'acml/exercism-lua '(".exercism" ".busted" "HELP.md" "README.md")
    :project-file '("?*.lua")
