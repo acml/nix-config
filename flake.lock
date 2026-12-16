@@ -304,11 +304,11 @@
         "nixpkgs-stable": "nixpkgs-stable"
       },
       "locked": {
-        "lastModified": 1797228447,
-        "narHash": "sha256-++RRXC/gcwMAMQ+pswPlzHv/BbGa2z6CN2xXxYfUP60=",
+        "lastModified": 1797394652,
+        "narHash": "sha256-FOscxSQzFSzFLoL1Y6K0oSF9s30Wb4RI5PKb8GIj1gs=",
         "owner": "nix-community",
         "repo": "emacs-overlay",
-        "rev": "2086206dbf5cd721a2462d6ae13cd4cfc1a0c186",
+        "rev": "13d475273e9e0165f463a3e85c7ba929e213e600",
         "type": "github"
       },
       "original": {
@@ -836,11 +836,11 @@
     },
     "nixpkgs-stable": {
       "locked": {
-        "lastModified": 1797089183,
-        "narHash": "sha256-8pBgmprtVWV3hA7J31K7NwHl9W8G9B27mjrBEAHa/yM=",
+        "lastModified": 1797243615,
+        "narHash": "sha256-cYyke1a3amlesLdu33moyhg7741pkxk5mSHfta6kYyo=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "ff8c1669a92f2e940794464130164ea73ed8c9a6",
+        "rev": "58ac2f0e900fb9d4929b18f4e4c5864aeabeb978",
         "type": "github"
       },
       "original": {

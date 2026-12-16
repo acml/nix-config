@@ -80,13 +80,13 @@ let
         let
           zig = pkgs.zig_0_17;
           pname = "ghostel";
-          version = "20261214";
+          version = "20261215";
 
           src = pkgs.fetchFromGitHub {
             owner = "dakra";
             repo = "ghostel";
-            rev = "414f14e819089d36aa8165d011a69c8cfbb0327a";
-            hash = "sha256-40W8RcGcGEnislTk4eM+b2WCH9hH2K3pBJov+XCEKoQ=";
+            rev = "3fbc2ec607772f32e2452ab130cc40e1d10d2266";
+            hash = "sha256-vOrENhd/kJQQzdf9tnDTNV/HcA51yIQn1DlWeHN069s=";
           };
 
           module = pkgs.stdenv.mkDerivation (finalAttrs: {
