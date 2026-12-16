@@ -57,6 +57,7 @@
 (package! disk-usage)
 (package! dts-mode)
 (package! dwim-shell-command)
+(package! eca :built-in 'prefer)
 (package! ef-themes)
 (package! emeld)
 (package! evil-ghostel :built-in 'prefer)

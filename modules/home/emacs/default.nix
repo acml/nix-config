@@ -53,6 +53,7 @@ let
     lib.filter (lib.meta.availableOn pkgs.stdenv.hostPlatform) [
       copilot
       djvu
+      eca
       emacsql
       # ghostel
       tree-sitter-langs
@@ -181,6 +182,7 @@ let
       # phpPackages.php-codesniffer # PHP codestyle checker
       # openscad # For use with scad and scad preview mode
 
+      inputs.eca.packages.${super.system}.default
       emacs-lsp-booster
 
       # Optional dependencies
@@ -410,6 +412,17 @@ lib.mkMerge [
     '';
 
     xdg = {
+      configFile."eca/config.json".text = ''
+        {
+            "providers": {
+                "github-copilot": {
+                    "auth": {
+                        "url": "https://siemens.ghe.com"
+                    }
+                }
+            }
+        }
+      '';
       configFile."doom" = {
         source = ./doom.d;
         force = true;

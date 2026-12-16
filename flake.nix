@@ -137,6 +137,12 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    nixpkgs-eca.url = "github:NixOS/nixpkgs/8913c168d1c56dc49a7718685968f38752171c3b";
+    eca = {
+      url = "github:editor-code-assistant/eca";
+      inputs.nixpkgs.follows = "nixpkgs-eca";
+    };
+
     neovim-nightly-overlay = {
       url = "github:nix-community/neovim-nightly-overlay";
       inputs = {

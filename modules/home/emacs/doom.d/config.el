@@ -1410,6 +1410,73 @@ buffer.  Buffers still get envrc via =envrc-mode' when visited."
                  (display-buffer-in-side-window)
                  (side . right))))
 
+(use-package! eca
+  :defer t
+  :commands (eca)
+  :config
+  (setopt eca-chat-use-side-window nil
+          eca-chat-custom-behavior nil
+          eca-chat-parent-mode 'markdown-mode
+          eca-api-response-timeout 15
+          ;; eca-extra-args '("--log-level" "debug")
+          )
+
+  (defcustom eca-archive-dir "~/Sync/org/eca/"
+    "Directory where ECA chats are archived as Markdown."
+    :type 'directory
+    :group 'eca)
+
+  ;; Save a readable copy of each chat after every finished turn.
+  (add-hook 'eca-chat-finished-hook #'eca-archive-chat)
+
+  ;; Let later capfs (cape-file, etc.) run when eca has no candidates.
+  (defadvice! +eca-chat-capf-non-exclusive-a (result)
+    :filter-return #'eca-chat-completion-at-point
+    (when result (append result '(:exclusive no))))
+
+  (map! :map (markdown-mode-map
+              evil-markdown-mode-map)
+        "TAB" nil
+        :n "<tab>" nil)
+  (add-hook! 'eca-chat-mode-hook
+    (defun eca-set-completions-at-point-h ()
+      (cl-delete 'yasnippet-capf completion-at-point-functions))
+    (defun eca-set-keybindings-h ()
+      (map! :map eca-chat-mode-map
+            "<return>" nil
+            "RET" nil
+            :i "<return>" nil
+            :i "RET" nil
+            :n "<return>" #'eca-chat--key-pressed-return
+            :n "RET" #'eca-chat--key-pressed-return
+            :i "s-<return>"  #'eca-chat--key-pressed-return
+            "C-c C-y" #'eca-chat-tool-call-accept-all
+            "C-c !" #'eca-chat-tool-call-accept-all-and-remember
+            "C-c C-g" #'eca-chat-stop-prompt
+            :i "M-RET" #'eca-chat--key-pressed-return
+            :i "M-p" #'eca-chat--key-pressed-previous-prompt-history
+            :i "M-n" #'eca-chat--key-pressed-next-prompt-history
+            :n "M-p" #'eca-chat-go-to-prev-expandable-block
+            :n "M-n" #'eca-chat-go-to-next-expandable-block
+            :n "<tab>"  #'eca-chat-toggle-expandable-block
+            :n "TAB" #'eca-chat-toggle-expandable-block
+            :n ",," #'eca-transient-menu
+            (:localleader
+             "n" #'tab-line-switch-to-next-tab
+             "p" #'tab-line-switch-to-prev-tab
+             "b" #'eca-chat-cycle-agent
+             "t" #'eca-chat-toggle-trust
+             "f" #'eca-chat-flag-and-fork
+             (:prefix ("w" . "workspace")
+                      "a" #'eca-chat-add-workspace-root
+                      "r" #'eca-chat-remove-workspace-root
+                      "w" #'eca-toggle-workspaces)))
+      (map! :map eca-workspaces-mode-map
+            (:localleader
+             "w w" #'eca-toggle-workspaces)))
+    (defun eca-chat-mode-markup-no-hiding-h ()
+      (markdown-toggle-markup-hiding -1))))
+
 (use-package! gt
   :defer t
   :init

@@ -13,11 +13,11 @@ final: _: {
     }:
     stdenv.mkDerivation rec {
       name = "git-dt";
-      version = "4.3.6-0-1";
+      version = "4.3.9-0-1";
 
       src = fetchurl {
         url = "https://captain.rtf.siemens.net/artifactory/simaticnet_wss_gitdt-stable-debian-egll/pool/git-dt_${version}_all.deb";
-        hash = "sha256-s4oi1IswU2f2pbBbpcOzLn7OZYisJEnMzgpysu0Fp80=";
+        hash = "sha256-8ff7AYg4O37ubzHmMVCZBYyyiuJq1Vp59Sqy/+bmbMc=";
       };
 
       buildInputs = [
