@@ -80,13 +80,13 @@ let
         let
           zig = pkgs.zig_0_17;
           pname = "ghostel";
-          version = "20261215";
+          version = "20261216";
 
           src = pkgs.fetchFromGitHub {
             owner = "dakra";
             repo = "ghostel";
-            rev = "3fbc2ec607772f32e2452ab130cc40e1d10d2266";
-            hash = "sha256-vOrENhd/kJQQzdf9tnDTNV/HcA51yIQn1DlWeHN069s=";
+            rev = "014fc56bbc1317eede637988ef90eab6d90874a0";
+            hash = "sha256-Oy90tuKq/fXk5trOPtlAjbTuSxftKiNlgGam4f3zvAY=";
           };
 
           module = pkgs.stdenv.mkDerivation (finalAttrs: {
@@ -142,13 +142,13 @@ let
       (melpaBuild {
         ename = "emureader";
         pname = "emureader";
-        version = "20261208";
+        version = "20261216";
         src = pkgs.fetchFromGitea {
           domain = "codeberg.org";
           owner = "MonadicSheep";
           repo = "emureader";
-          rev = "6340eb96122deb4b5d42d79f2cc77bce6779e090";
-          hash = "sha256-giF32Uq95sMrNpiwUn6k/p29aOLOEpgTflDQqROoZW4=";
+          rev = "105e8f4add03c75b066806e857e47820a0843dcc";
+          hash = "sha256-efjAfu9K4e75UVh6Oz16vTuh/HO/W+lwQvIiG1lg0II=";
         };
         files = ''(:defaults "emureader-dyn.so")'';
         nativeBuildInputs = with pkgs; [ pkg-config ];
