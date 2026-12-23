@@ -18,7 +18,12 @@ in
 
       # nixpkgs.config.allowUnfree = true;
       nixpkgs.useGlobalPackages = true;
-      package = inputs.neovim-nightly-overlay.packages.${pkgs.stdenv.hostPlatform.system}.default;
+      # nixpkgs backports a CVE fix (ec234193) that nightly already contains
+      package =
+        inputs.neovim-nightly-overlay.packages.${pkgs.stdenv.hostPlatform.system}.default.overrideAttrs
+          (old: {
+            patches = builtins.filter (p: !pkgs.lib.hasInfix "ec234193" (baseNameOf p)) old.patches;
+          });
 
       colorschemes = {
         catppuccin = {
