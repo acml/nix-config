@@ -1071,13 +1071,18 @@ buffer.  Buffers still get envrc via =envrc-mode' when visited."
   :hook
   ((css-mode scss-mode sass-mode less-css-mode web-mode conf-mode) . rainbow-mode))
 
+;; Load during idle time what would otherwise stall the first `find-file'.
+(doom-load-packages-incrementally
+ '(browse-url ffap dired dired-aux package package-lint envrc eglot))
+
 (use-package! scopeline
   :defer t
   :commands (scopeline-mode)
   :init
   (defun my/scopeline-maybe ()
-    "Enable `scopeline-mode' only in small, local prog buffers."
-    (when (and (not (file-remote-p default-directory))
+    "Enable `scopeline-mode' only in small, local tree-sitter buffers."
+    (when (and (string-suffix-p "-ts-mode" (symbol-name major-mode))
+               (not (file-remote-p default-directory))
                (< (buffer-size) 250000))   ; 250 KB
       (scopeline-mode 1)))
   (add-hook 'doom-first-file-hook
@@ -1237,6 +1242,15 @@ buffer.  Buffers still get envrc via =envrc-mode' when visited."
   (add-hook 'doom-first-input-hook
             (defun my/copilot-bootstrap-h ()
               (add-hook 'prog-mode-hook #'my/copilot-arm-on-edit)))
+  ;; Starting the server takes ~1s; do it while idle, not on the first edit.
+  (add-hook 'doom-first-file-hook
+            (defun my/copilot-prestart-h ()
+              (run-with-idle-timer
+               2 nil (lambda ()
+                       (with-demoted-errors "Copilot prestart: %S"
+                         (require 'copilot)
+                         (unless (copilot--connection-alivep)
+                           (copilot--start-server)))))))
   :config
   (map! :map copilot-completion-map
         "<tab>" #'copilot-accept-completion

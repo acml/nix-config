@@ -56,7 +56,6 @@ let
       eca
       emacsql
       # ghostel
-      tree-sitter-langs
       # treesit-grammars.with-all-grammars
       (inputs.emacs-treesit-grammars.lib.withGrammars {
         inherit pkgs;
