@@ -36,11 +36,11 @@
 
     # System modules
     nix-darwin = {
-      url = "github:LnL7/nix-darwin";
+      url = "github:LnL7/nix-darwin/nix-darwin-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     home-manager = {
-      url = "github:nix-community/home-manager";
+      url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -65,18 +65,9 @@
     };
 
     # Theming
-    tinted-schemes = {
-      url = "github:tinted-theming/schemes";
-      flake = false;
-    };
     stylix = {
-      url = "github:danth/stylix";
-      inputs = {
-        flake-parts.follows = "flake-parts";
-        nixpkgs.follows = "nixpkgs";
-        systems.follows = "systems";
-        tinted-schemes.follows = "tinted-schemes";
-      };
+      url = "github:nix-community/stylix/release-26.11";
+      inputs.nixpkgs.follows = "nixpkgs";
     };
     yazi-flavors = {
       url = "github:yazi-rs/flavors";
@@ -137,12 +128,6 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    nixpkgs-eca.url = "github:NixOS/nixpkgs/8913c168d1c56dc49a7718685968f38752171c3b";
-    eca = {
-      url = "github:editor-code-assistant/eca";
-      inputs.nixpkgs.follows = "nixpkgs-eca";
-    };
-
     neovim-nightly-overlay = {
       url = "github:nix-community/neovim-nightly-overlay";
       inputs = {
@@ -151,8 +136,6 @@
     };
     nixvim = {
       url = "github:nix-community/nixvim/nixos-26.11";
-      # If you are not running an unstable channel of nixpkgs, select the corresponding branch of Nixvim.
-      # url = "github:nix-community/nixvim/nixos-26.05";     # };
     };
 
     # Development tools

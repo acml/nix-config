@@ -182,7 +182,8 @@ let
       # phpPackages.php-codesniffer # PHP codestyle checker
       # openscad # For use with scad and scad preview mode
 
-      inputs.eca.packages.${super.system}.default
+      pkgs.eca
+
       emacs-lsp-booster
 
       # Optional dependencies
@@ -319,6 +320,8 @@ lib.mkMerge [
           exercism
 
           ## Doom dependencies
+
+          github-copilot-cli
 
           # :checkers spell
           (aspellWithDicts (

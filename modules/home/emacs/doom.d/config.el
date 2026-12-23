@@ -219,6 +219,10 @@
 ;; You can also try 'gd' (or 'C-c c d') to jump to their definition and see how
 ;; they are implemented.
 
+(require 'acp)
+(require 'agent-shell)
+;; (setq agent-shell-preferred-agent-config 'claude-code)
+
 ;; to hide autosave file from recent files
 (after! recentf
   (setq recentf-auto-cleanup 'never

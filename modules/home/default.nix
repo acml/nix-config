@@ -82,7 +82,11 @@ in
     eza.enable = true;
     fastfetch.enable = true;
     fd.enable = true;
-    fzf.enable = true;
+    fzf = {
+      enable = true;
+      # Leave Ctrl-R to atuin
+      historyWidget.command = "";
+    };
     gpg.enable = true;
     jq.enable = true;
     nh = {
@@ -110,6 +114,8 @@ in
     nixvim.enable = lib.mkDefault false;
     starship.enable = lib.mkDefault false;
     yazi.enable = lib.mkDefault false;
+    # Unused, and still sets the renamed wayland.windowManager.river options
+    river.enable = false;
   };
 
   xdg.configFile."nixpkgs/config.nix".text = "{ allowUnfree = true; }";

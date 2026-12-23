@@ -47,6 +47,12 @@
 ;; ...Or *all* packages (NOT RECOMMENDED; will likely break things)
 ;;(unpin! t)
 
+(package! shell-maker)
+(package! acp)
+(package! agent-shell)
+
+(package! eca :built-in 'prefer)
+
 (package! ascii :recipe (:host github :repo "acml/ascii"))
 (package! beginend)
 (package! benchmark-init)
@@ -57,14 +63,15 @@
 (package! disk-usage)
 (package! dts-mode)
 (package! dwim-shell-command)
-(package! eca :built-in 'prefer)
 (package! ef-themes)
 (package! emeld)
-(package! evil-ghostel :built-in 'prefer)
 (package! exercism)
 (package! expreg)
-(package! ghostel :built-in 'prefer)
 (package! google-c-style)
+
+(package! evil-ghostel :built-in 'prefer)
+(package! ghostel :built-in 'prefer)
+
 (package! gptel-agent)
 (package! gt)
 (package! highlight-parentheses :recipe (:host github :repo "emacsmirror/highlight-parentheses"))
