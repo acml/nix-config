@@ -277,10 +277,24 @@ DIR defaults to current project root."
 
 ;;; GPT Integration
 
+;; gptel hardcodes github.com for Copilot auth (karthink/gptel#1580); send it
+;; to the enterprise instead.
+(defun my/gptel-ghe-url-a (args)
+  (cons (thread-last (car args)
+                     (string-replace "https://github.com/login/"
+                                     "https://siemens.ghe.com/login/")
+                     (string-replace "https://api.github.com/copilot_internal/"
+                                     "https://api.siemens.ghe.com/copilot_internal/"))
+        (cdr args)))
+
 (after! gptel
+  (advice-add 'gptel--url-retrieve :filter-args #'my/gptel-ghe-url-a)
+  ;; Keep github.com tokens apart from the enterprise ones.
+  (setq gptel-gh-github-token-file (concat doom-cache-dir "copilot-chat/ghe-github-token")
+        gptel-gh-token-file (concat doom-cache-dir "copilot-chat/ghe-token"))
   (setf (alist-get "ChatGPT" gptel--known-backends nil 'remove #'equal) nil)
   (setq gptel-model   'claude-opus-5
-        gptel-backend (gptel-make-gh-copilot "Copilot Enterprise" :host "api.business.githubcopilot.com"))
+        gptel-backend (gptel-make-gh-copilot "Copilot Enterprise" :host "copilot-api.siemens.ghe.com"))
   (add-transient-hook! 'gptel-menu
     (when (fboundp 'macher-install) (macher-install))))
 
