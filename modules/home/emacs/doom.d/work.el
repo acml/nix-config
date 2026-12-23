@@ -293,7 +293,7 @@ DIR defaults to current project root."
   (setq gptel-gh-github-token-file (concat doom-cache-dir "copilot-chat/ghe-github-token")
         gptel-gh-token-file (concat doom-cache-dir "copilot-chat/ghe-token"))
   (setf (alist-get "ChatGPT" gptel--known-backends nil 'remove #'equal) nil)
-  (setq gptel-model   'claude-opus-5
+  (setq gptel-model   'claude-opus-5.6
         gptel-backend (gptel-make-gh-copilot "Copilot Enterprise" :host "copilot-api.siemens.ghe.com"))
   (add-transient-hook! 'gptel-menu
     (when (fboundp 'macher-install) (macher-install))))
