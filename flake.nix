@@ -47,12 +47,7 @@
     # Security and secrets
     agenix = {
       url = "github:ryantm/agenix";
-      inputs = {
-        darwin.follows = "nix-darwin";
-        home-manager.follows = "home-manager";
-        nixpkgs.follows = "nixpkgs";
-        systems.follows = "systems";
-      };
+      inputs.nixpkgs.follows = "nixpkgs";
     };
     agenix-rekey = {
       url = "github:oddlama/agenix-rekey";
@@ -104,7 +99,6 @@
       inputs = {
         flake-parts.follows = "flake-parts";
         nixpkgs.follows = "nixpkgs";
-        treefmt-nix.follows = "treefmt-nix";
       };
     };
 
@@ -129,7 +123,8 @@
     };
 
     neovim-nightly-overlay = {
-      url = "github:nix-community/neovim-nightly-overlay";
+      # Pinned: newer nightlies need a newer libghostty-vt than nixos-26.11 has
+      url = "github:nix-community/neovim-nightly-overlay/98c34b729de06b754d9af36b2e4f024a7d4cdaab";
       inputs = {
         nixpkgs.follows = "nixpkgs";
       };
