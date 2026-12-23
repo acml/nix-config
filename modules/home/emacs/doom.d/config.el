@@ -217,6 +217,10 @@
 
 (use-package! agent-shell
   :commands (agent-shell)
+  :init
+  ;; WSL's logind denies sleep inhibitors, and Windows manages sleep anyway.
+  (when my/wsl-p
+    (setq agent-shell-inhibit-system-sleep nil))
   ;; :config (setq agent-shell-preferred-agent-config 'claude-code)
   )
 
