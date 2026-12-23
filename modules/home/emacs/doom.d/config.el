@@ -5,10 +5,6 @@
 ;; Place your private configuration here! Remember, you do not need to run 'doom
 ;; sync' after modifying this file!
 
-;; (use-package! benchmark-init
-;;   :config
-;;   (add-hook 'after-init-hook #'benchmark-init/deactivate))
-
 ;;; Cached environment predicates ------------------------------------------------
 (defconst my/host
   (or (getenv "HOSTNAME") (system-name))
@@ -84,7 +80,7 @@
 (setq user-full-name    "Ahmet Cemal Özgezer"
       user-mail-address "ozgezer@gmail.com"
       doom-theme        (if my/gui-init-p 'ef-eagle 'ef-dark)
-      abbrev-file-name (concat doom-private-dir "abbrevs.el")
+      abbrev-file-name (concat doom-user-dir "abbrevs.el")
       save-abbrevs nil
       auth-source-cache-expiry nil ; default is 7200 (2h)
       delete-by-moving-to-trash t  ; Delete files to trash
@@ -219,9 +215,10 @@
 ;; You can also try 'gd' (or 'C-c c d') to jump to their definition and see how
 ;; they are implemented.
 
-(require 'acp)
-(require 'agent-shell)
-;; (setq agent-shell-preferred-agent-config 'claude-code)
+(use-package! agent-shell
+  :commands (agent-shell)
+  ;; :config (setq agent-shell-preferred-agent-config 'claude-code)
+  )
 
 ;; to hide autosave file from recent files
 (after! recentf
@@ -415,6 +412,7 @@ ARGS is the raw argument list (STRING &optional TRANS-CASE)."
         compilation-max-output-line-length   nil))
 
 (use-package! daemons
+  :commands (daemons)
   :config
   (require 'evil-collection-daemons)
   (dolist (mode-map '(daemons-mode-map daemons-output-mode-map))
@@ -424,6 +422,10 @@ ARGS is the raw argument list (STRING &optional TRANS-CASE)."
       "u" 'daemons-systemd-toggle-user)))
 
 (after! dired
+  (require 'dired-x)
+  ;; Tells Dired to look for a file named .dired-comments (or change to "descript.ion")
+  (setq dired-info-file "descript.ion")
+  ;; To display annotations automatically, press `C-x M-o` in a Dired buffer.
   (unless (string-match-p "--time-style" dired-listing-switches)
     (setq dired-listing-switches
           (concat dired-listing-switches " --time-style=long-iso"))))
@@ -1004,10 +1006,18 @@ the sequences will be lost."
     (add-hook 'after-save-hook #'my/org-roam-schedule-db-sync nil :local))
   (add-hook 'org-roam-find-file-hook #'my/org-roam-enable-save-hook))
 
-(defun my/load-persp-config () (load! "persp-config"))
-
 (after! persp-mode
-  (run-with-idle-timer 0.1 nil #'my/load-persp-config))
+  (persp-mode-tab-bar-mode 1)
+
+  (defun my/persp-tab-bar-sync-h (&rest _)
+    "Show the tab bar only when there is more than one workspace."
+    (let ((show (and (cdr (+workspace-list-names)) t)))
+      (unless (eq show (and tab-bar-mode t))
+        (tab-bar-mode (if show 1 -1)))))
+
+  (add-hook 'persp-names-cache-changed-functions #'my/persp-tab-bar-sync-h)
+  (add-hook 'persp-activated-functions #'my/persp-tab-bar-sync-h)
+  (my/persp-tab-bar-sync-h))
 
 (defun my/workspaces-switch-project (project-directory)
   (dired project-directory))
@@ -1038,8 +1048,7 @@ buffer.  Buffers still get envrc via =envrc-mode' when visited."
         proced-auto-update-interval 2
         proced-descend t))
 
-(use-package! projectile
-  :config
+(after! projectile
   (setq ;; projectile-switch-project-action 'projectile-dired
    projectile-project-root-functions '(projectile-root-local
                                        projectile-root-marked
@@ -1125,19 +1134,10 @@ buffer.  Buffers still get envrc via =envrc-mode' when visited."
 
 (use-package! turkish :commands (turkish-mode))
 
-(after! vterm
-  (setq vterm-max-scrollback 100000))
-
-;; Map [kp-delete] to send <C-d>. Otherwise, the delete key does not work in
-;; terminal.
-(map! :after vterm
-      :map vterm-mode-map
-      "<deletechar>" #'vterm-send-delete)
-
 (defconst my/terminal-buffer-face '(:family "IosevkaTerm Nerd Font")
   "Cached buffer-face for terminal-style buffers.")
 
-(add-hook! '(vterm-mode-hook ghostel-mode-hook)
+(add-hook! 'ghostel-mode-hook
   (defun my/setup-terminal-font ()
     (setq-local buffer-face-mode-face my/terminal-buffer-face)
     (buffer-face-mode t)))
@@ -1356,8 +1356,7 @@ buffer.  Buffers still get envrc via =envrc-mode' when visited."
                   meta-llama/llama-3.2-1b-instruct
                   qwen/qwen3-4b-fp8
                   baidu/ernie-4.5-0.3b
-                  google/gemma-3-1b-it
-                  baidu/ernie-4.5-0.3b))
+                  google/gemma-3-1b-it))
       (gptel-make-openai "AI/ML API"
         :host "api.aimlapi.com" :endpoint "/v1/chat/completions"
         :stream t :key #'gptel-api-key-from-auth-source

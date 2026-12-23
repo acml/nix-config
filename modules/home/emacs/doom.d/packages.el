@@ -55,7 +55,6 @@
 
 (package! ascii :recipe (:host github :repo "acml/ascii"))
 (package! beginend)
-(package! benchmark-init)
 (package! breadcrumb)
 (package! catppuccin-theme)
 (package! daemons)
@@ -74,7 +73,6 @@
 
 (package! gptel-agent)
 (package! gt)
-(package! highlight-parentheses :recipe (:host github :repo "emacsmirror/highlight-parentheses"))
 (package! journalctl-mode)
 (package! ll-debug)
 (package! macher :recipe (:host github :repo "kmontag/macher"))
@@ -88,6 +86,7 @@
 (package! org-pretty-table :recipe (:host github :repo "Fuco1/org-pretty-table")) ;; dired-auto-readme dependency
 (package! org-view-mode)                                                          ;; dired-auto-readme dependency
 (package! page-break-lines)
+(package! persp-mode-tab-bar :recipe (:host github :repo "Jotham-LEC/persp-mode-tab-bar"))
 (package! rainbow-mode)
 (package! scopeline)
 (package! surveyor :recipe (:host github :repo "mrcnski/surveyor.el"))

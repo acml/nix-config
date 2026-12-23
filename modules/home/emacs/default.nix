@@ -168,6 +168,8 @@ let
     with pkgs;
     [
       # Language Servers
+      gopls
+      rust-analyzer
       # go # Go language
       # gopls # Go language server
       # bash-language-server # Bash language server
