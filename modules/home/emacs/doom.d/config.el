@@ -503,6 +503,19 @@ ARGS is the raw argument list (STRING &optional TRANS-CASE)."
 (after! dirvish
   (defadvice! acml/dirvish-subtree-toggle (fn &rest args)
     :around #'dirvish-subtree-toggle (save-excursion (apply fn args)))
+  ;; Dirvish replaces the mode line, hiding the usual compilation indicator.
+  ;; It resolves the `compiling' segment below to `dirvish-compiling-ml'.
+  (defun dirvish-compiling-ml ()
+    "Indicate a running compilation, like `doom-modeline' does."
+    (when (bound-and-true-p compilation-in-progress)
+      (propertize "[Compiling] "
+                  'face 'warning
+                  'help-echo "Compiling; mouse-2: Goto Buffer"
+                  'mouse-face 'mode-line-highlight
+                  'local-map (make-mode-line-mouse-map
+                              'mouse-2 #'compilation-goto-in-progress-buffer))))
+  (setq dirvish-mode-line-format '(:left (sort file-time symlink)
+                                   :right (compiling omit yank index)))
   (setq dirvish-attributes (append
                             ;; The order of these attributes is insignificant, they are always
                             ;; displayed in the same position.
