@@ -1,3 +1,5 @@
 *.age filter=age diff=age
 *.png filter=lfs diff=lfs merge=lfs -text
 *.jpg filter=lfs diff=lfs merge=lfs -text
+# Used by the flake: with LFS, Nix gets a different narHash from the worktree than from the commit
+modules/home/emacs/doom.d/splash/*.png binary -filter
