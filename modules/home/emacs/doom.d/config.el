@@ -221,8 +221,8 @@
   ;; WSL's logind denies sleep inhibitors, and Windows manages sleep anyway.
   (when my/wsl-p
     (setq agent-shell-inhibit-system-sleep nil))
-  ;; :config (setq agent-shell-preferred-agent-config 'claude-code)
-  )
+  :config
+  (setq agent-shell-preferred-agent-config 'claude-opus-5.6))
 
 ;; to hide autosave file from recent files
 (after! recentf
