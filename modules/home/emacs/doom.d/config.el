@@ -552,6 +552,69 @@ ARGS is the raw argument list (STRING &optional TRANS-CASE)."
   (setq dirvish-side-display-alist
         '((side . right) (slot . -1))))
 
+;; The fringe can't show font glyphs, so replace diff-hl's !, ? and i in Dired
+;; with bitmaps drawn after the nf-oct-diff_* icons.  They are 9px wide to fill
+;; the left fringe, which Dirvish makes `dirvish-window-fringe' + 1 wide.
+(after! diff-hl-dired
+  (define-fringe-bitmap 'my/vc-insert
+    [#b111111111
+     #b100000001
+     #b100010001
+     #b100010001
+     #b101111101
+     #b100010001
+     #b100010001
+     #b100000001
+     #b111111111] nil 9)
+  (define-fringe-bitmap 'my/vc-delete
+    [#b111111111
+     #b100000001
+     #b100000001
+     #b100000001
+     #b101111101
+     #b100000001
+     #b100000001
+     #b100000001
+     #b111111111] nil 9)
+  (define-fringe-bitmap 'my/vc-change
+    [#b111111111
+     #b100000001
+     #b100000001
+     #b100111001
+     #b100111001
+     #b100111001
+     #b100000001
+     #b100000001
+     #b111111111] nil 9)
+  (define-fringe-bitmap 'my/vc-ignored
+    [#b111111111
+     #b100000001
+     #b100000101
+     #b100001001
+     #b100010001
+     #b100100001
+     #b101000001
+     #b100000001
+     #b111111111] nil 9)
+  (define-fringe-bitmap 'my/vc-unknown
+    [#b001111100
+     #b010000010
+     #b100111001
+     #b100001001
+     #b100010001
+     #b100000001
+     #b100010001
+     #b010000010
+     #b001111100] nil 9)
+  (defun my/diff-hl-dired-bitmap (type _pos)
+    "Return the fringe bitmap for a file whose VC status is TYPE."
+    (intern (format "my/vc-%s" type)))
+  (setq diff-hl-dired-fringe-bmp-function #'my/diff-hl-dired-bitmap)
+  (custom-set-faces!
+    '(diff-hl-dired-insert :inherit default)
+    '(diff-hl-dired-delete :inherit default)
+    '(diff-hl-dired-change :inherit default)))
+
 (use-package! dwim-shell-command
   :bind (([remap shell-command]               . dwim-shell-command)
          :map dired-mode-map
@@ -610,11 +673,12 @@ ARGS is the raw argument list (STRING &optional TRANS-CASE)."
           ;; consult-async-min-input 1
           )))
 
-(use-package! exercism :commands (exercism)
-              :init
-              (map! (:leader :desc "Exercism" :n "o x" #'exercism))
-              :config
-              (setq exercism-directory "~/Projects/exercism"))
+(use-package!
+    exercism :commands (exercism)
+    :init
+    (map! (:leader :desc "Exercism" :n "o x" #'exercism))
+    :config
+    (setq exercism-directory "~/Projects/exercism"))
 
 (after! evil
   (setq
@@ -637,18 +701,19 @@ ARGS is the raw argument list (STRING &optional TRANS-CASE)."
         modus-themes-to-toggle '(ef-eagle ef-dark)
         modus-themes-common-palette-overrides
         '((border-mode-line-active unspecified)
-          (border-mode-line-inactive unspecified)))
-  (modus-themes-with-colors
-    (custom-set-faces
-     ;; Make foreground the same as background for a uniform bar on
-     ;; Doom Emacs.
-     ;;
-     ;; Doom should not be implementing such hacks because themes
-     ;; cannot support them:
-     ;; <https://protesilaos.com/codelog/2022-08-04-doom-git-gutter-modus-themes/>.
-     `(git-gutter-fr:added ((,c :foreground ,bg-added-intense)))
-     `(git-gutter-fr:deleted ((,c :foreground ,bg-removed-intense)))
-     `(git-gutter-fr:modified ((,c :foreground ,bg-changed-intense))))))
+          (border-mode-line-inactive unspecified))))
+
+;; Modus/Ef themes colour diff-hl by background only.  Draw the bars in that
+;; colour instead, and drop the background so it doesn't show beside them.
+;; `custom-set-faces!' re-evaluates these specs on every theme change.
+(after! diff-hl
+  (custom-set-faces!
+    `(diff-hl-insert :foreground ,(modus-themes-get-color-value 'bg-added-fringe t)
+                     :background unspecified)
+    `(diff-hl-delete :foreground ,(modus-themes-get-color-value 'bg-removed-fringe t)
+                     :background unspecified)
+    `(diff-hl-change :foreground ,(modus-themes-get-color-value 'bg-changed-fringe t)
+                     :background unspecified)))
 
 ;; (after! expand-region
 ;;   (define-key evil-visual-state-map (kbd "v") 'er/expand-region))
