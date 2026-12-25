@@ -615,6 +615,100 @@ ARGS is the raw argument list (STRING &optional TRANS-CASE)."
     '(diff-hl-dired-delete :inherit default)
     '(diff-hl-dired-change :inherit default)))
 
+;; diff-hl only looks at a directory when it is first listed, so files in
+;; expanded Dirvish subtrees get no status.  Query each expanded directory on
+;; its own, as if it had been visited; that also covers nested repositories.
+(after! diff-hl-dired
+  (defvar-local my/diff-hl-dired--base nil
+    "Last (FILE . TYPE) alist diff-hl computed for this Dired buffer.")
+  (defvar-local my/diff-hl-dired--subtrees nil
+    "Alist of (DIR . ((FILE . TYPE)...)) for expanded subtrees.")
+
+  (defun my/diff-hl-dired--subtree-dirs ()
+    "Return the directories currently expanded in this buffer."
+    (cl-loop for ov in (bound-and-true-p dirvish-subtree--overlays)
+             when (overlay-buffer ov)
+             collect (file-name-as-directory
+                      (overlay-get ov 'dired-subtree-name))))
+
+  (defadvice! my/diff-hl-dired-highlight-subtrees-a (fn alist)
+    "Also highlight the files in expanded subtrees."
+    :around #'diff-hl-dired-highlight-items
+    (setq my/diff-hl-dired--base alist)
+    (let ((dirs (my/diff-hl-dired--subtree-dirs))
+          (seen (make-hash-table :test #'equal)))
+      (setq my/diff-hl-dired--subtrees
+            (cl-remove-if-not (lambda (s) (member (car s) dirs))
+                              my/diff-hl-dired--subtrees))
+      (funcall fn (cl-loop for pair in (append (mapcan (lambda (s) (copy-sequence (cdr s)))
+                                                       my/diff-hl-dired--subtrees)
+                                               alist)
+                           for file = (expand-file-name (car pair))
+                           unless (gethash file seen)
+                           collect pair and do (puthash file t seen)))))
+
+  (defun my/diff-hl-dired--child-types (dir entries)
+    "Return an alist of DIR's children and their types from VC ENTRIES."
+    (let ((types (make-hash-table :test #'equal)))
+      (pcase-dolist (`(,file ,state . ,_) entries)
+        (when-let* ((type (plist-get '( edited change added insert removed delete
+                                        unregistered unknown ignored ignored)
+                                     state))
+                    (child (concat dir (car (split-string file "/"))))
+                    (old (gethash child types 'ignored)))
+          (puthash child
+                   (cond ((eq old 'ignored) type)
+                         ((memq type (list old 'ignored)) old)
+                         (t 'change))
+                   types)))
+      (cl-loop for file being the hash-keys of types using (hash-values type)
+               collect (cons file type))))
+
+  (defun my/diff-hl-dired--show-subtree (dir types)
+    "Record TYPES as the status of expanded subtree DIR and redraw the icons."
+    (setf (alist-get (file-name-as-directory dir) my/diff-hl-dired--subtrees
+                     nil nil #'equal)
+          types)
+    (diff-hl-dired-highlight-items my/diff-hl-dired--base))
+
+  (defun my/diff-hl-dired-update-subtree (dir)
+    "Fetch and show the VC status of the files in expanded subtree DIR."
+    (when-let* (((bound-and-true-p diff-hl-dired-mode))
+                ((not (file-remote-p dir)))
+                (dir (file-name-as-directory dir))
+                (backend (ignore-errors (vc-responsible-backend dir)))
+                ((not (memq backend diff-hl-dired-ignored-backends))))
+      (let ((buffer (current-buffer))
+            (files (and diff-hl-dired-extra-indicators
+                        (cl-remove-if #'directory-name-p
+                                      (file-name-all-completions "" dir))))
+            all)
+        (with-current-buffer (generate-new-buffer " *diff-hl-dired* subtree status")
+          (setq default-directory dir)
+          (setq-local vc-dir-process-output-limit nil)
+          (let ((status-buffer (current-buffer)))
+            (diff-hl-dired-status-files
+             backend dir files
+             (lambda (entries &optional more-to-come)
+               (setq all (append all entries))
+               (unless more-to-come
+                 (when (buffer-live-p buffer)
+                   (with-current-buffer buffer
+                     (my/diff-hl-dired--show-subtree
+                      dir (my/diff-hl-dired--child-types dir all))))
+                 (kill-buffer status-buffer)))))))))
+
+  (defadvice! my/diff-hl-dired-subtree-insert-a (&rest _)
+    :after #'dirvish-subtree--insert
+    (when-let* ((ov (car dirvish-subtree--overlays)))
+      (my/diff-hl-dired-update-subtree (overlay-get ov 'dired-subtree-name))))
+
+  (defadvice! my/diff-hl-dired-subtree-remove-a (&rest _)
+    "Drop the icons of a subtree, which would otherwise end up on the next line."
+    :before #'dirvish-subtree-remove
+    (when-let* ((ov (dirvish-subtree--parent)))
+      (diff-hl-remove-overlays (overlay-start ov) (overlay-end ov)))))
+
 (use-package! dwim-shell-command
   :bind (([remap shell-command]               . dwim-shell-command)
          :map dired-mode-map

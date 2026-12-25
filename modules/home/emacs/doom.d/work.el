@@ -154,6 +154,97 @@ Returns a list of directory paths suitable for `magit-repository-directories`."
          (or work--magit-repo-dirs magit-repository-directories)))
     (apply fn args)))
 
+;;; Dired VC Status
+
+;; The root of a git_dt project, and folders such as cp1200/components, are not
+;; repositories themselves, so diff-hl has nothing to show there.  Summarize the
+;; status of the repositories below them instead.
+(after! diff-hl-dired
+  (defconst work--repo-status-script
+    "xargs -0 -r -P8 -n1 sh -c 's=$(git -C \"$0\" status --porcelain 2>/dev/null | cut -c1-2 | sort -u | tr \"\\n\" ,); printf \"%s\\t%s\\n\" \"$s\" \"$0\"'"
+    "Print the distinct status codes of each NUL-separated repository on stdin.")
+
+  (defvar-local work--dired-repo-processes nil
+    "Alist of (DIR . PROCESS) for the status sweeps of this Dired buffer.")
+
+  (defun work--repos-below (dir)
+    "Return the project's repositories below DIR, relative to it."
+    (let ((default-directory dir))
+      (when (locate-dominating-file dir work-project-config-file)
+        (delete-dups
+         (append
+          (cl-loop for (repo . _) in (work--magit-project-repo-dirs)
+                   when (and (string-prefix-p dir repo) (file-directory-p repo))
+                   collect (directory-file-name (file-relative-name repo dir)))
+          ;; Clones that the project configuration does not mention.
+          (cl-loop for name in (file-name-all-completions "" dir)
+                   when (and (directory-name-p name)
+                             (not (member name '("./" "../")))
+                             (file-exists-p (expand-file-name ".git" name)))
+                   collect (directory-file-name name)))))))
+
+  (defun work--repo-status-entries (output)
+    "Convert the OUTPUT of `work--repo-status-script' to VC (FILE STATE) entries."
+    (cl-loop for line in (split-string output "\n" t)
+             for (codes repo) = (split-string line "\t")
+             nconc (cl-loop for code in (split-string codes "," t)
+                            collect (list (concat repo "/")
+                                          (pcase code
+                                            ("??" 'unregistered)
+                                            ("A " 'added)
+                                            ("D " 'removed)
+                                            (_ 'edited))))))
+
+  (defun work--dired-update-repos (dir callback)
+    "Summarize the repositories below DIR, unless DIR is under version control.
+CALLBACK receives a (FILE . TYPE) alist, in the current buffer."
+    (when-let* (((not (file-remote-p dir)))
+                (dir (file-name-as-directory (expand-file-name dir)))
+                ((not (ignore-errors (vc-responsible-backend dir))))
+                (repos (work--repos-below dir)))
+      (let* ((buffer (current-buffer))
+             (default-directory dir)
+             (process-environment (cons "GIT_OPTIONAL_LOCKS=0" process-environment))
+             (process
+              (make-process
+               :name "dired-repo-status"
+               :buffer (generate-new-buffer " *dired-repo-status*")
+               :command (list "sh" "-c" work--repo-status-script)
+               :connection-type 'pipe
+               :noquery t
+               :sentinel
+               (lambda (process _event)
+                 (unless (process-live-p process)
+                   (let ((entries (with-current-buffer (process-buffer process)
+                                    (work--repo-status-entries
+                                     (buffer-substring-no-properties
+                                      (point-min) (point-max))))))
+                     (kill-buffer (process-buffer process))
+                     (when (and (buffer-live-p buffer)
+                                (eq (process-status process) 'exit))
+                       (with-current-buffer buffer
+                         (funcall callback
+                                  (my/diff-hl-dired--child-types dir entries))))))))))
+        ;; A sweep can take seconds on a cold disk cache; keep only the latest.
+        (when-let* ((old (alist-get dir work--dired-repo-processes nil nil #'equal))
+                    ((process-live-p old)))
+          (kill-process old))
+        (setf (alist-get dir work--dired-repo-processes nil nil #'equal) process)
+        (process-send-string process (mapconcat #'identity repos "\0"))
+        (process-send-eof process))))
+
+  (defadvice! work--dired-update-root-a (&rest _)
+    "Show the status of the repositories below the listed directory."
+    :after #'diff-hl-dired-update
+    (work--dired-update-repos default-directory #'diff-hl-dired-highlight-items))
+
+  (defadvice! work--dired-update-subtree-a (dir)
+    "Show the status of the repositories below the expanded subtree DIR."
+    :after #'my/diff-hl-dired-update-subtree
+    (when (bound-and-true-p diff-hl-dired-mode)
+      (work--dired-update-repos
+       dir (lambda (types) (my/diff-hl-dired--show-subtree dir types))))))
+
 ;;; Multi-Magit Integration
 
 (after! multi-magit
