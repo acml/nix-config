@@ -1003,9 +1003,10 @@ the sequences will be lost."
 
 (after! magit-repos
   (setq magit-repository-directories
-        '(("~/.nix-config" . 0)
-          ("~/.nixpkgs"    . 0)
-          ("~/Projects"    . 3))
+        ;; Expanded because multi-magit compares repository paths as strings.
+        `((,(expand-file-name "~/.nix-config") . 0)
+          (,(expand-file-name "~/.nixpkgs")    . 0)
+          (,(expand-file-name "~/Projects")    . 3))
         magit-repolist-columns
         '(("Name" 24 magit-repolist-column-ident nil)
           ("Version" 58 magit-repolist-column-version
@@ -1046,7 +1047,97 @@ the sequences will be lost."
 (use-package! multi-magit
   :defer t
   :init
-  (map! (:leader :desc "Multi Magit" "g m" #'multi-magit-status)))
+  (map! (:leader :desc "Multi Magit" "g m" #'my/multi-magit-status))
+  :config
+  ;; Same columns as `magit-list-repositories'.
+  (setq multi-magit-repolist-columns (default-value 'magit-repolist-columns))
+
+  (defun my/multi-magit-repositories ()
+    "Return all repositories that `multi-magit-list-repositories' would offer."
+    (sort (delete-dups (magit-list-repos)) #'string<))
+
+  (defun my/multi-magit-mark ()
+    "Select the repository at point and move to the next one."
+    (interactive)
+    (multi-magit-select-repository
+     (or (tabulated-list-get-id) (user-error "There is no repository at point")))
+    (tabulated-list-put-tag "*" t))
+
+  (defun my/multi-magit-unmark ()
+    "Unselect the repository at point and move to the next one."
+    (interactive)
+    (multi-magit-unselect-repository
+     (or (tabulated-list-get-id) (user-error "There is no repository at point")))
+    (tabulated-list-put-tag " " t))
+
+  (defun my/multi-magit-show-selected ()
+    "Show the status of the repositories selected in the list."
+    (interactive)
+    (unless multi-magit-selected-repositories
+      (user-error "No repository is selected"))
+    (multi-magit-status))
+
+  ;; Order the list like `magit-list-repositories'.
+  (add-hook! 'multi-magit-repolist-mode-hook
+    (defun my/multi-magit-repolist-sort-h ()
+      (setq tabulated-list-sort-key magit-repolist-sort-key)))
+
+  (defvar my/multi-magit-repolist-keys
+    '(("toggle"      multi-magit-repolist-toggle-repository (normal . "RET"))
+      ("select"      my/multi-magit-mark                    (normal . "m"))
+      ("unselect"    my/multi-magit-unmark                  (normal . "u"))
+      ("refresh"     multi-magit-list-repositories          (normal . "gr"))
+      ("show status" my/multi-magit-show-selected
+       (nil . "C-c C-c") (normal . "ZZ")))
+    "Keys of the multi-magit repository list, as (LABEL COMMAND (STATE . KEY)...).
+Both the bindings and the tips above the list are made from this.")
+
+  ;; evil-collection binds these keys to plain Magit commands in the parent map.
+  (pcase-dolist (`(,_label ,command . ,keys) my/multi-magit-repolist-keys)
+    (pcase-dolist (`(,state . ,key) keys)
+      (evil-define-key* state multi-magit-repolist-mode-map (kbd key) command)
+      ;; Graphical frames send [return], which would find the parent's binding.
+      (when (equal key "RET")
+        (evil-define-key* state multi-magit-repolist-mode-map [return] command))))
+
+  ;; The header line holds the column titles, so show the keys above it.
+  (add-hook! 'multi-magit-repolist-mode-hook
+    (defun my/multi-magit-repolist-keys-h ()
+      (setq-local tab-line-format
+                  (concat " "
+                          (mapconcat
+                           (pcase-lambda (`(,label ,_command . ,keys))
+                             (concat (mapconcat
+                                      (lambda (key)
+                                        (propertize (cdr key)
+                                                    'face 'help-key-binding))
+                                      keys " or ")
+                                     " " label))
+                           my/multi-magit-repolist-keys
+                           "   "))))))
+
+(defun my/multi-magit-status (&optional select)
+  "Show the status of all repositories in a single buffer.
+With prefix argument SELECT, choose the repositories from a list first."
+  (interactive "P")
+  (require 'multi-magit)
+  (let ((all (my/multi-magit-repositories))
+        (dir default-directory))
+    (unless all
+      (user-error "No repositories found"))
+    (if (not select)
+        (progn
+          (setq multi-magit-selected-repositories all)
+          (multi-magit-status))
+      ;; Start from the previous choice, unless that was everything.
+      (let ((chosen (seq-filter (lambda (repo) (member repo all))
+                                multi-magit-selected-repositories)))
+        (setq multi-magit-selected-repositories
+              (unless (length= chosen (length all)) chosen)))
+      (multi-magit-list-repositories)
+      ;; The list buffer is reused, so make `g' refresh this project's list.
+      (with-current-buffer "*Multi-Magit Repositories*"
+        (setq default-directory dir)))))
 
 (after! git-commit
   (setq git-commit-summary-max-length 68))

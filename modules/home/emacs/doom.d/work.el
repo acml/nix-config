@@ -255,6 +255,13 @@ CALLBACK receives a (FILE . TYPE) alist, in the current buffer."
                              'multi-magit-branchlist-mode)
              work--magit-repo-dirs)))
 
+  (defadvice! work--project-multi-magit-repositories (fn)
+    "Return the current project's repositories, if it configures any."
+    :around #'my/multi-magit-repositories
+    (let ((magit-repository-directories
+           (or (work--multi-magit-repo-dirs) magit-repository-directories)))
+      (funcall fn)))
+
   (defadvice! work--enhance-multi-magit-repositories (fn &rest args)
     "Use project-specific repository directories in multi-magit repolist."
     :around #'multi-magit-list-repositories
