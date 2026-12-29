@@ -173,13 +173,50 @@
           ;; eca-extra-args '("--log-level" "debug")
           )
 
-  (defcustom eca-archive-dir "~/Sync/org/eca/"
+  (defcustom eca-archive-dir "~/Documents/org/eca/"
     "Directory where ECA chats are archived as Markdown."
     :type 'directory
     :group 'eca)
 
+  (defvar-local eca-archive--file nil
+    "File the current chat is archived to.")
+
+  (defun eca-archive-chat ()
+    "Write the current chat to `eca-archive-dir'."
+    (when (derived-mode-p 'eca-chat-mode)
+      (with-demoted-errors "ECA archive: %S"
+        (unless eca-archive--file
+          (let ((title (replace-regexp-in-string
+                        "[^[:alnum:]]+" "-"
+                        (or eca-chat--custom-title eca-chat--title "chat")))
+                (id (format "%s" eca-chat--id)))
+            (setq eca-archive--file
+                  (expand-file-name
+                   (format "%s-%s-%s.md"
+                           (format-time-string "%Y%m%dT%H%M%S")
+                           (truncate-string-to-width title 60)
+                           (substring id 0 (min 8 (length id))))
+                   eca-archive-dir))))
+        (make-directory (file-name-directory eca-archive--file) t)
+        (let ((coding-system-for-write 'utf-8))
+          (save-restriction
+            (widen)
+            (write-region (point-min) (point-max) eca-archive--file nil 'silent))))))
+
   ;; Save a readable copy of each chat after every finished turn.
   (add-hook 'eca-chat-finished-hook #'eca-archive-chat)
+
+  ;; Start a new file after a clear, so the earlier archive isn't overwritten.
+  (defadvice! +eca-archive-new-file-after-clear-a (&rest _)
+    :after #'eca-chat--clear
+    (setq eca-archive--file nil))
+
+  (defun +eca-toggle-workspaces ()
+    "Show or hide the ECA workspaces dashboard."
+    (interactive)
+    (if-let* ((window (get-buffer-window "*eca-workspaces*")))
+        (quit-window nil window)
+      (eca-workspaces)))
 
   ;; Let later capfs (cape-file, etc.) run when eca has no candidates.
   (defadvice! +eca-chat-capf-non-exclusive-a (result)
@@ -218,13 +255,13 @@
              "p" #'tab-line-switch-to-prev-tab
              "b" #'eca-chat-cycle-agent
              "t" #'eca-chat-toggle-trust
-             "f" #'eca-chat-flag-and-fork
+             "f" #'eca-chat-fork
              (:prefix ("w" . "workspace")
                       "a" #'eca-chat-add-workspace-root
                       "r" #'eca-chat-remove-workspace-root
-                      "w" #'eca-toggle-workspaces)))
+                      "w" #'+eca-toggle-workspaces)))
       (map! :map eca-workspaces-mode-map
             (:localleader
-             "w w" #'eca-toggle-workspaces)))
+             "w w" #'+eca-toggle-workspaces)))
     (defun eca-chat-mode-markup-no-hiding-h ()
       (markdown-toggle-markup-hiding -1))))

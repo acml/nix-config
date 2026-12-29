@@ -544,7 +544,6 @@ the sequences will be lost."
                (end    (save-excursion (goto-char target) (line-end-position)))
                (ansi-color-context-region nil)
                (inhibit-modification-hooks t)   ; <- big win
-               (inhibit-point-motion-hooks t)
                (buffer-undo-list t))            ; no undo for cosmetics
           (when (< start end)
             (ansi-color-apply-on-region start end t)
@@ -677,7 +676,7 @@ the sequences will be lost."
           (when (re-search-forward
                  "\\[\\[\\(?:file:\\)?[^]]+\\.\\(?:png\\|jpe?g\\|svg\\|gif\\|webp\\)"
                  (min (point-max) (+ (point-min) 8192)) t)
-            (org-display-inline-images))))))
+            (org-link-preview-region nil nil (point-min) (point-max)))))))
 
   (defun my/org-images-h ()
     (my/run-idle-in-buffer! 0.3 (my/--org-images-scan)))
