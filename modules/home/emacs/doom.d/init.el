@@ -14,6 +14,16 @@
 ;;   Alternatively, press 'gd' (or 'C-c c d') on a module to browse its
 ;;   directory (for easy access to its source code).
 
+;; Defined here because both the `doom!' block and config.el need them.
+(defconst my/host
+  (or (getenv "HOSTNAME") (system-name))
+  "Cached host name.")
+
+(defconst my/work-host-p
+  (or (string-equal-ignore-case my/host "DINA5CG52813LW")
+      (string-equal-ignore-case my/host "DINDRc4aBxuYR6T"))
+  "Non-nil on the work machines.")
+
 (doom! :input
        ;;bidi              ; (tfel ot) thgir etirw uoy gnipleh
        ;;chinese
@@ -57,8 +67,7 @@
        (evil +everywhere)  ; come to the dark side, we have cookies
        file-templates      ; auto-snippets for empty files
        fold                ; (nigh) universal code folding
-       (:if (or (string-equal-ignore-case (or (getenv "HOSTNAME") (system-name)) "DINA5CG52813LW")
-                (string-equal-ignore-case (or (getenv "HOSTNAME") (system-name)) "DINDRc4aBxuYR6T"))
+       (:if my/work-host-p
            format
          (format +onsave))              ; automated prettiness
        ;;god               ; run Emacs commands without modifier keys

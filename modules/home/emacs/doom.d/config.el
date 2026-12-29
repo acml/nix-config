@@ -6,15 +6,7 @@
 ;; sync' after modifying this file!
 
 ;;; Cached environment predicates ------------------------------------------------
-(defconst my/host
-  (or (getenv "HOSTNAME") (system-name))
-  "Cached host name.")
-
-(defconst my/work-host-p
-  (or (string-equal-ignore-case my/host "DINA5CG52813LW")
-      (string-equal-ignore-case my/host "DINDRc4aBxuYR6T"))
-  "Non-nil on the work machines.")
-
+;; `my/host' and `my/work-host-p' are defined in init.el.
 (defconst my/system-type-name
   (car (last (split-string (symbol-name system-type) "/")))
   "Filename (without extension) of OS-specific config.")
@@ -241,33 +233,6 @@
                   "\\|/log/build-[0-9TZ:+-]+\\.log\\'"
                   "\\)")
           recentf-exclude)))
-
-(use-package! saveplace
-  ;; persistent point location in buffers
-  :hook (doom-first-file . save-place-mode)
-  :custom (save-place-file (file-name-concat doom-profile-cache-dir "saveplace"))
-  :config
-  (defadvice! doom--recenter-on-load-saveplace-a (&rest _)
-    "Recenter on cursor when loading a saved place."
-    :after-while #'save-place-find-file-hook
-    (if buffer-file-name (ignore-errors (recenter))))
-
-  (defadvice! doom--inhibit-saveplace-in-long-files-a (fn &rest args)
-    :around #'save-place-to-alist
-    (unless (bound-and-true-p so-long-minor-mode)
-      (apply fn args)))
-
-  (defadvice! doom--inhibit-saveplace-if-point-not-at-bol-a (&rest _)
-    "If something else has moved point, don't try to move it again."
-    :before-while #'save-place-find-file-hook
-    (bobp))
-
-  (defadvice! doom--dont-prettify-saveplace-cache-a (fn)
-    "`save-place-alist-to-file' uses `pp' to prettify the contents of its cache.
-`pp' can be expensive for longer lists, and there's no reason to prettify cache
-files, so this replace calls to `pp' with the much faster `prin1'."
-    :around #'save-place-alist-to-file
-    (letf! ((#'pp #'prin1)) (funcall fn))))
 
 ;; auto-revert: only watch local files; saves a thread per remote buffer:
 (after! autorevert
@@ -885,37 +850,10 @@ ARGS is the raw argument list (STRING &optional TRANS-CASE)."
   (setcdr (assq 'c++-mode ll-debug-statement-alist)
           (cdr (assq 'c-mode ll-debug-statement-alist))))
 
-;; (after! ccls
-;;   (setq ccls-initialization-options `(:index (:comments 2)
-;;                                       :completion (:detailedLabel t)
-;;                                       :cache (:directory ,(file-truename "~/.cache/ccls")))))
-
-;; (after! lsp-go
-;;   (lsp-register-custom-settings
-;;    '(("gopls.staticcheck" t t))))
-
 (after! go-ts-mode
   (setq-hook! 'go-ts-mode-hook
     eglot-workspace-configuration
     '(:gopls (:staticcheck t))))
-
-;; (after! lsp-mode
-;;   (setq lsp-enable-file-watchers t
-;;         lsp-file-watch-threshold 15000
-;;         lsp-lens-enable nil
-;;         lsp-semantic-tokens-enable t
-;;         lsp-signature-render-documentation t
-;;         lsp-headerline-breadcrumb-enable t))
-
-;; (after! lsp-ui
-;;   (setq lsp-ui-doc-enable nil ; fixes the LSP lag
-;;         lsp-ui-doc-include-signature t
-;;         lsp-ui-doc-max-height 50
-;;         lsp-ui-doc-max-width 150
-;;         lsp-ui-doc-position 'bottom
-;;         lsp-ui-doc-use-childframe t
-;;         lsp-ui-sideline-show-hover t
-;;         lsp-ui-sideline-show-symbol t))
 
 ;; https://stackoverflow.com/questions/730751/hiding-m-in-emacs
 (defvar acml/hide-dos-eol--table
@@ -1586,63 +1524,16 @@ buffer.  Buffers still get envrc via =envrc-mode' when visited."
 
 (unless my/work-host-p
   (setq my/gptel-openrouter-models
-        '(nvidia/nemotron-nano-9b-v2:free
-          openrouter/sonoma-dusk-alpha
-          openrouter/sonoma-sky-alpha
-          deepseek/deepseek-chat-v3.1:free
-          openai/gpt-oss-120b:free
-          openai/gpt-oss-20b:free
-          z-ai/glm-4.5-air:free
-          qwen/qwen3-coder:free
-          moonshotai/kimi-k2:free
-          cognitivecomputations/dolphin-mistral-24b-venice-edition:free
-          google/gemma-3n-e2b-it:free
-          tencent/hunyuan-a13b-instruct:free
-          tngtech/deepseek-r1t2-chimera:free
-          mistralai/mistral-small-3.2-24b-instruct:free
-          moonshotai/kimi-dev-72b:free
-          deepseek/deepseek-r1-0528-qwen3-8b:free
-          deepseek/deepseek-r1-0528:free
-          mistralai/devstral-small-2505:free
-          google/gemma-3n-e4b-it:free
-          meta-llama/llama-3.3-8b-instruct:free
-          qwen/qwen3-4b:free
-          qwen/qwen3-30b-a3b:free
-          qwen/qwen3-8b:free
-          qwen/qwen3-14b:free
-          qwen/qwen3-235b-a22b:free
-          tngtech/deepseek-r1t-chimera:free
-          microsoft/mai-ds-r1:free
-          shisa-ai/shisa-v2-llama3.3-70b:free
-          arliai/qwq-32b-arliai-rpr-v1:free
-          agentica-org/deepcoder-14b-preview:free
-          moonshotai/kimi-vl-a3b-thinking:free
-          meta-llama/llama-4-maverick:free
-          meta-llama/llama-4-scout:free
-          qwen/qwen2.5-vl-32b-instruct:free
-          deepseek/deepseek-chat-v3-0324:free
-          mistralai/mistral-small-3.1-24b-instruct:free
-          google/gemma-3-4b-it:free
-          google/gemma-3-12b-it:free
-          rekaai/reka-flash-3:free
-          google/gemma-3-27b-it:free
-          qwen/qwq-32b:free
-          nousresearch/deephermes-3-llama-3-8b-preview:free
-          cognitivecomputations/dolphin3.0-r1-mistral-24b:free
-          cognitivecomputations/dolphin3.0-mistral-24b:free
-          qwen/qwen2.5-vl-72b-instruct:free
-          mistralai/mistral-small-24b-instruct-2501:free
-          deepseek/deepseek-r1-distill-llama-70b:free
-          deepseek/deepseek-r1:free
-          google/gemini-2.0-flash-exp:free
-          meta-llama/llama-3.3-70b-instruct:free
-          qwen/qwen-2.5-coder-32b-instruct:free
-          meta-llama/llama-3.2-3b-instruct:free
-          qwen/qwen-2.5-72b-instruct:free
-          meta-llama/llama-3.1-405b-instruct:free
-          mistralai/mistral-nemo:free
-          google/gemma-2-9b-it:free
-          mistralai/mistral-7b-instruct:free)))
+        '(z-ai/glm-5.3:free
+          nvidia/nemotron-3-ultra-550b-a55b:free
+          nvidia/nemotron-3.5-super-vl:free
+          nvidia/nemotron-3.5-lightning:free
+          nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free
+          google/gemma-4-31b-it:free
+          google/gemma-4-26b-a4b-it:free
+          prime-intellect/intellect-4:free
+          recursive/flint-v1.1:free
+          liquid/lfm-3-1.7b:free)))
 
 (defun my/gptel-register-openrouter ()
   (unless (assoc "OpenRouter" gptel--known-backends)
@@ -1665,9 +1556,7 @@ buffer.  Buffers still get envrc via =envrc-mode' when visited."
       (gptel-make-openai "Groq"
         :host "api.groq.com" :endpoint "/openai/v1/chat/completions"
         :stream t :key #'gptel-api-key-from-auth-source
-        :models '(llama-3.1-70b-versatile llama-3.1-8b-instant
-                  llama3-70b-8192 llama3-8b-8192
-                  mixtral-8x7b-32768 gemma-7b-it))
+        :models '(openai/gpt-oss-120b openai/gpt-oss-20b qwen/qwen3.8-27b))
       (gptel-make-openai "MistralLeChat"
         :host "api.mistral.ai" :endpoint "/v1/chat/completions"
         :protocol "https" :key #'gptel-api-key-from-auth-source
@@ -1701,7 +1590,7 @@ buffer.  Buffers still get envrc via =envrc-mode' when visited."
 (after! gptel
   (setopt gptel-default-mode #'org-mode
           gptel-prompt-prefix-alist '((markdown-mode . "# ") (org-mode . "* ") (text-mode . "# "))
-          gptel-response-prefix-alist '((markdown-mode . "## /n") (org-mode . "** \n") (text-mode . "## /n")))
+          gptel-response-prefix-alist '((markdown-mode . "## \n") (org-mode . "** \n") (text-mode . "## \n")))
 
   (gptel-make-preset 'agent-context
     :description "Add project-specific AGENTS.md to context."
