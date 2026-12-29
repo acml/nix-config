@@ -427,8 +427,6 @@ ARGS is the raw argument list (STRING &optional TRANS-CASE)."
 
 (after! dired
   (require 'dired-x)
-  ;; Tells Dired to look for a file named .dired-comments (or change to "descript.ion")
-  (setq dired-info-file "descript.ion")
   ;; To display annotations automatically, press `C-x M-o` in a Dired buffer.
   (unless (string-match-p "--time-style" dired-listing-switches)
     (setq dired-listing-switches
