@@ -450,9 +450,6 @@ ARGS is the raw argument list (STRING &optional TRANS-CASE)."
 
 (load! "+ui")
 
-;; (after! expand-region
-;;   (define-key evil-visual-state-map (kbd "v") 'er/expand-region))
-
 ;; expand-region, tree-sitter edition
 (use-package! expreg
   :defer t
@@ -1071,8 +1068,7 @@ buffer.  Buffers still get envrc via =envrc-mode' when visited."
               (unless xterm-mouse-mode (xterm-mouse-mode 1))
               (setq xterm-update-cursor t))))
 
-(when (>= emacs-major-version 28)
-  (setq read-extended-command-predicate #'command-completion-default-include-p))
+(setq read-extended-command-predicate #'command-completion-default-include-p)
 
 (add-hook 'doom-after-init-hook
           (defun my/load-host-config-h ()
