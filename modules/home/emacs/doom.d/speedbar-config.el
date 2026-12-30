@@ -4,70 +4,16 @@
 
 ;;; Commentary:
 
-;; Everything that tweaks the built in speedbar: window mode fixes, nerd-icons glyphs, the git
-;; tracked "project view" (`P'), mode line, tooltips, scrolling and key bindings.  All of it is
-;; deferred until speedbar itself loads.  Needs modeline.el loaded first for the dedicated-window
-;; mode line hooks.
+;; Window focus, nerd-icons glyphs, a git-tracked "project view" (`p', and
+;; automatic when opened from a project file), tooltips, file following and key
+;; bindings for the built-in speedbar.
 
 ;;; Code:
 
-(eval-when-compile
-  (require 'cl-lib)
-  (require 'project)
-  (require 'speedbar)
-  (require 'nerd-icons nil t))
-
-(defvar speedbar--buffer-name)
-(defvar speedbar--window)
-(defvar my-modeline-format)
-(defvar my-modeline-dedicated-window-modes)
-(defvar my-modeline-dedicated-label-functions)
-(defvar my-modeline-dedicated-help-functions)
-(declare-function my-modeline-icon-safe "modeline")
-(declare-function my-modeline-dedicated-line "modeline")
-(declare-function nerd-icons-mdicon "nerd-icons")
-(declare-function dframe-close-frame "dframe")
-(declare-function dframe-message "dframe")
-(declare-function speedbar-add-supported-extension "speedbar")
-(declare-function speedbar-change-initial-expansion-list "speedbar")
-(declare-function speedbar-directory-line "speedbar")
-(declare-function speedbar-expand-line "speedbar")
-(declare-function speedbar-find-selected-file "speedbar")
-(declare-function speedbar-frame-or-window "speedbar")
-(defvar speedbar-easymenu-definition-special)
-(defvar context-menu-functions)
-(declare-function speedbar-item-info "speedbar")
-(declare-function speedbar-line-file "speedbar")
-(declare-function speedbar-mode "speedbar")
-(declare-function speedbar-refresh "speedbar")
-(declare-function speedbar-set-mode-line-format "speedbar")
-(declare-function speedbar-timer-fn "speedbar")
-(declare-function speedbar-window--close "speedbar")
-(declare-function speedbar-window--live-p "speedbar")
-
-;; The builtin simple icons actually work better than this package:
-;; (use-package nerd-icons-speedbar
-;;   :ensure (:host "github" :repo "Akane-6730/nerd-icons-speedbar")
-;;   :after speedbar
-;;   :config
-;;   (nerd-icons-speedbar-mode 1))
-
-;;; Definitions
-;;
-;; Defined at top level, rather than inside the `with-eval-after-load' forms
-;; below, so the byte compiler can see them.
-
-;; Emacs 31's `speedbar-window-mode' never runs `speedbar-mode' in its buffer
-;; (unlike `speedbar-frame-mode'). Fix that so it runs normally.
-(defun my-speedbar-window-ensure-mode (&rest _)
-  (unless (buffer-live-p speedbar-buffer)
-    (with-current-buffer
-        (setq speedbar-buffer (get-buffer-create speedbar--buffer-name))
-      (speedbar-mode))))
+;;; Info, tooltips and copying
 
 (defun my-speedbar--file-type (file)
-  "Describe FILE's type: \"directory\", else its mode or extension.
-Tries the major mode `auto-mode-alist' picks, then the bare extension."
+  "Describe FILE's type: \"directory\", else its mode or extension."
   (if (file-directory-p file)
       "directory"
     (let* ((mode (assoc-default file auto-mode-alist #'string-match))
@@ -91,129 +37,32 @@ Tries the major mode `auto-mode-alist' picks, then the bare extension."
         (format "%s\nType: %s" info (my-speedbar--file-type file))
       info)))
 
-(defun my-speedbar-describe-keymap ()
-  "Pop up the key bindings active in this speedbar buffer.
-Lists each command with the first line of its docstring.  Uses the current
-local map rather than `speedbar-mode-map', which lacks the display-specific
-bindings (files, buffers, ...)."
+(defun my-speedbar-item-info-vc (orig &optional filename)
+  "Add the file's `vc-state' to the info ORIG shows for FILENAME."
+  (when-let* ((info (funcall orig filename)))
+    (let* ((item (or filename (speedbar-line-file)))
+           (state (and (not (file-remote-p item))
+                       (not (file-directory-p item))
+                       (ignore-errors (vc-state item)))))
+      (if state (dframe-message "%s  [vc: %s]" info state) info))))
+
+(defun my-speedbar-copy-path (&optional name-only)
+  "Copy the current line's full path, or with NAME-ONLY just its name."
   (interactive)
-  (let ((seen (make-hash-table :test #'equal))
-        (rows nil))
-    (cl-labels
-        ((collect (map prefix)
-           (map-keymap
-            (lambda (event binding)
-              (when (or (characterp event) (symbolp event))
-                (let* ((keys (vconcat prefix (vector event)))
-                       (desc (key-description keys)))
-                  (unless (gethash desc seen)
-                    (puthash desc t seen)
-                    (cond
-                     ((keymapp binding) (collect binding keys))
-                     ((and (symbolp binding) (commandp binding)
-                           (not (eq binding 'undefined)))
-                      (push (list desc binding) rows)))))))
-            map)))
-      (collect (current-local-map) []))
-    (with-help-window "*Speedbar Keys*"
-      (dolist (row (sort rows (lambda (a b) (string< (car a) (car b)))))
-        (let* ((command (cadr row))
-               (doc (ignore-errors (documentation command t))))
-          (princ (format "%-22s %-36s %s\n" (car row) command
-                         (if doc (car (split-string doc "\n")) ""))))))))
+  (let* ((path (directory-file-name
+                (or (speedbar-line-file)
+                    (user-error "No file or directory on this line"))))
+         (text (if name-only (file-name-nondirectory path) path)))
+    (kill-new text)
+    (message "Copied: %s" text)))
 
-(defun my-speedbar-quit (&optional _window)
-  "Close speedbar, whether it is displayed in a window or a frame.
-The optional window is ignored; `my-modeline' passes one on a mode-line click."
-  (interactive)
-  (if (eq (speedbar-frame-or-window) 'window)
-      (speedbar-window--close)
-    (dframe-close-frame)))
-
-;; Speedbar binds b, f and r to anonymous lambdas, which show up as
-;; #<byte-code-function> in key listings; give them names.
-(defun my-speedbar-show-buffers ()
-  "Switch speedbar to the quick buffers display."
-  (interactive)
-  (speedbar-change-initial-expansion-list "quick buffers"))
-
-(defun my-speedbar-show-files ()
-  "Switch speedbar to the files display."
-  (interactive)
-  (speedbar-change-initial-expansion-list "files"))
-
-(defun my-speedbar-show-previous-display ()
-  "Switch speedbar back to the previously used display."
-  (interactive)
-  (speedbar-change-initial-expansion-list
-   speedbar-previously-used-expansion-list-name))
-
-;; Append the file's `vc-state' to the echo-area info shown for a file line.
-(defun my-speedbar-item-info-file (&optional filename)
-  "Like `speedbar-item-info-file-helper', but also show the `vc-state'."
-  (let* ((item (or filename (speedbar-line-file)))
-         (attr (and item (file-attributes item))))
-    (when attr
-      (let ((state (and (not (file-remote-p item))
-                        (not (file-directory-p item))
-                        (ignore-errors (vc-state item)))))
-        (dframe-message "%s %-6d %s%s"
-                        (file-attribute-modes attr)
-                        (file-attribute-size attr)
-                        item
-                        (if state (format "  [vc: %s]" state) ""))))))
-
-;; Context-menu entries to put the item's name or path on the kill ring.
 (defun my-speedbar-copy-name ()
-  "Copy the file or directory name on the current line to the kill ring."
+  "Copy the name of the current line's file or directory."
   (interactive)
-  (let ((item (speedbar-line-file)))
-    (unless item (user-error "No file or directory on this line"))
-    (let ((name (file-name-nondirectory (directory-file-name item))))
-      (kill-new name)
-      (message "Copied: %s" name))))
+  (my-speedbar-copy-path t))
 
-(defun my-speedbar-copy-path ()
-  "Copy the full path of the file or directory on the current line."
-  (interactive)
-  (let ((item (speedbar-line-file)))
-    (unless item (user-error "No file or directory on this line"))
-    (let ((path (directory-file-name item)))
-      (kill-new path)
-      (message "Copied: %s" path))))
+;;; Icons
 
-;; `context-menu-mode' grabs `down-mouse-3' ahead of speedbar's own popup, so the copy entries
-;; are also added through `context-menu-functions'.
-(defun my-speedbar-context-menu (menu click)
-  "Add copy name / path entries to MENU for a CLICK on a speedbar file line.
-Also drops the \"Send to...\" entry."
-  (when-let* ((window (posn-window (event-start click)))
-              ((window-live-p window))
-              (pos (posn-point (event-start click))))
-    (with-current-buffer (window-buffer window)
-      (when (derived-mode-p 'speedbar-mode)
-        (define-key menu [send] nil)
-        (define-key menu [separator-send] nil))
-      (when-let* (((derived-mode-p 'speedbar-mode))
-                  (item (save-excursion (goto-char pos) (speedbar-line-file))))
-        (define-key-after menu [my-speedbar-separator] '(menu-item "--"))
-        (define-key-after menu [my-speedbar-copy-name]
-          `(menu-item "Copy Name"
-                      ,(lambda ()
-                         (interactive)
-                         (kill-new (file-name-nondirectory (directory-file-name item)))
-                         (message "Copied: %s" (car kill-ring)))
-                      :help "Copy the file or directory name"))
-        (define-key-after menu [my-speedbar-copy-path]
-          `(menu-item "Copy Full Path"
-                      ,(lambda ()
-                         (interactive)
-                         (kill-new (directory-file-name item))
-                         (message "Copied: %s" (car kill-ring)))
-                      :help "Copy the full path")))))
-  menu)
-
-;; Replace the folder and file XPM images with nerd-icons glyphs
 (defface my-speedbar-dir-icon '((t :inherit dired-directory))
   "Face for speedbar directory glyphs."
   :group 'speedbar)
@@ -224,24 +73,25 @@ Also drops the \"Send to...\" entry."
 
 (defun my-speedbar-glyph (orig start length)
   "Show a nerd-icons folder or file for its marker, else defer to ORIG."
-  (let* ((text (buffer-substring-no-properties start (+ start length)))
-         (spec (pcase text
-                 ("<+>" '(nerd-icons-mdicon "nf-md-folder" my-speedbar-dir-icon))
-                 ("<->" '(nerd-icons-mdicon "nf-md-folder_open" my-speedbar-dir-icon))
-                 ("< >" '(nerd-icons-mdicon "nf-md-folder_outline" my-speedbar-dir-icon))
-                 ((or "[ ]" "[?]") '(nerd-icons-mdicon "nf-md-file" my-speedbar-file-icon))
-                 ((or "[+]" "[-]")
-                  '(nerd-icons-mdicon "nf-md-note_plus" my-speedbar-file-icon)))))
+  (let ((spec (pcase (buffer-substring-no-properties start (+ start length))
+                ("<+>" '("nf-md-folder" . my-speedbar-dir-icon))
+                ("<->" '("nf-md-folder_open" . my-speedbar-dir-icon))
+                ("< >" '("nf-md-folder_outline" . my-speedbar-dir-icon))
+                ((or "[ ]" "[?]") '("nf-md-file" . my-speedbar-file-icon))
+                ((or "[+]" "[-]") '("nf-md-note_plus" . my-speedbar-file-icon)))))
     (if (and spec (require 'nerd-icons nil t))
         (add-text-properties
          start (+ start length)
-         (list 'display (funcall (nth 0 spec) (nth 1 spec) :face (nth 2 spec))
+         (list 'display (nerd-icons-mdicon (car spec) :face (cdr spec))
                'face nil
                'rear-nonsticky '(display face)))
       (funcall orig start length))))
 
-;; Project view: only the git-tracked files of the current project, rooted
-;; at the project root.  `P' enters it; `f' (or any other view) leaves it.
+;;; Project view
+;; Only the tracked files (outside version control, the project's files) of the
+;; current project.el or Projectile project.  `p' enters it; `f' (or any other
+;; view) leaves it.
+
 (defvar my-speedbar-project-view-p nil
   "Non-nil while speedbar shows only the tracked files of a project.")
 
@@ -260,128 +110,35 @@ Also drops the \"Send to...\" entry."
                        (project-current nil dir))))
     (expand-file-name (project-root pr))))
 
+(defun my-speedbar--project-files (root)
+  "Return the files to show for the project at ROOT, as absolute names.
+Under version control these are the tracked files, whichever backend
+found ROOT.  Otherwise they are the project's own file list."
+  (if-let* ((vc (project-try-vc root)))
+      (let ((project-vc-include-untracked nil))
+        (seq-filter (lambda (file) (string-prefix-p root file))
+                    (mapcar #'expand-file-name (project-files vc))))
+    (when-let* ((pr (project-current nil root)))
+      ;; Bypass Projectile's cache so that a refresh sees new files.
+      (let ((projectile-enable-caching nil))
+        (mapcar #'expand-file-name (project-files pr))))))
+
 (defun my-speedbar--tracked (root)
-  "Return (ROOT FILES DIRS) for the VC-tracked files under ROOT, or nil."
+  "Return (ROOT FILES DIRS) for the files to show under ROOT, or nil."
   (unless (equal (car my-speedbar--tracked) root)
     (let ((files (make-hash-table :test #'equal))
-          (dirs (make-hash-table :test #'equal))
-          (pr (project-current nil root))
-          (project-vc-include-untracked nil))
-      (when (eq (car-safe pr) 'vc)
-        (dolist (file (project-files pr))
-          (puthash file t files)
-          (let ((dir (file-name-directory file)))
-            (while (and (length> dir (length root))
-                        (not (gethash dir dirs)))
-              (puthash dir t dirs)
-              (setq dir (file-name-directory (directory-file-name dir)))))))
+          (dirs (make-hash-table :test #'equal)))
+      (dolist (file (my-speedbar--project-files root))
+        (puthash file t files)
+        (let ((dir (file-name-directory file)))
+          (while (and (length> dir (length root))
+                      (not (gethash dir dirs)))
+            (puthash dir t dirs)
+            (setq dir (file-name-directory (directory-file-name dir))))))
       (setq my-speedbar--tracked
             (and (> (hash-table-count files) 0) (list root files dirs)))))
   my-speedbar--tracked)
 
-;; Color file names by git state.  Overlays, so they layer over the current-file
-;; highlight speedbar puts on the name with text properties.
-(defface my-speedbar-file-modified '((t :inherit warning))
-  "Face for modified files in the speedbar project view."
-  :group 'speedbar)
-
-(defface my-speedbar-file-added '((t :inherit success))
-  "Face for newly added files in the speedbar project view."
-  :group 'speedbar)
-
-(defface my-speedbar-file-conflict '((t :inherit error))
-  "Face for files with merge conflicts in the speedbar project view."
-  :group 'speedbar)
-
-;; Background-only variants for the current file, so `speedbar-selected-face'
-;; keeps supplying the foreground.
-(defface my-speedbar-file-modified-selected '((t nil))
-  "Background of `my-speedbar-file-modified' on the current file."
-  :group 'speedbar)
-
-(defface my-speedbar-file-added-selected '((t nil))
-  "Background of `my-speedbar-file-added' on the current file."
-  :group 'speedbar)
-
-(defface my-speedbar-file-conflict-selected '((t nil))
-  "Background of `my-speedbar-file-conflict' on the current file."
-  :group 'speedbar)
-
-(defconst my-speedbar--status-faces
-  '((modified bg-changed my-speedbar-file-modified my-speedbar-file-modified-selected)
-    (added bg-added my-speedbar-file-added my-speedbar-file-added-selected)
-    (conflict bg-removed my-speedbar-file-conflict my-speedbar-file-conflict-selected))
-  "Rows of (STATE MODUS-COLOR FACE SELECTED-FACE) for the project view.")
-
-(defun my-speedbar-update-status-faces (&rest _)
-  "Recompute the project view's file state faces from the current modus palette."
-  (when (fboundp 'modus-themes-get-color-value)
-    (pcase-dolist (`(,_ ,color . ,faces) my-speedbar--status-faces)
-      (when-let* ((bg (ignore-errors (modus-themes-get-color-value color))))
-        (dolist (face faces)
-          (set-face-attribute face nil :background bg :extend nil))))))
-
-(defun my-speedbar--git-status (root)
-  "Return a hash of file name -> `modified', `added' or `conflict' for ROOT.
-File names are absolute."
-  (unless (equal (car my-speedbar--git-status) root)
-    (let ((states (make-hash-table :test #'equal))
-          (default-directory root))
-      (with-temp-buffer
-        (when (zerop (process-file "git" nil '(t nil) nil
-                                   "status" "--porcelain=v1" "-z" "--untracked-files=no"))
-          (let ((entries (split-string (buffer-string) "\0" t)))
-            (while entries
-              (let* ((entry (pop entries))
-                     (xy (substring entry 0 2))
-                     (file (concat root (substring entry 3))))
-                (when (string-match-p "[RC]" xy)
-                  (pop entries))
-                (puthash file
-                         (cond ((or (string-match-p "U" xy) (member xy '("AA" "DD")))
-                                'conflict)
-                               ((equal xy "A ") 'added)
-                               (t 'modified))
-                         states))))))
-      (setq my-speedbar--git-status (cons root states))))
-  (cdr my-speedbar--git-status))
-
-(defun my-speedbar--colorize (&rest _)
-  "Color the file names in the project view by their git state."
-  (when (and my-speedbar-project-view-p (buffer-live-p speedbar-buffer))
-    (with-current-buffer speedbar-buffer
-      (remove-overlays (point-min) (point-max) 'my-speedbar-status t)
-      (let ((states (my-speedbar--git-status my-speedbar--project-root)))
-        (unless (zerop (hash-table-count states))
-          (save-excursion
-            (goto-char (point-min))
-            (while-let ((match (text-property-search-forward
-                                'speedbar-function 'speedbar-find-file t)))
-              (let* ((beg (prop-match-beginning match))
-                     (file (save-excursion (goto-char beg) (speedbar-line-file)))
-                     (state (and file (gethash (expand-file-name file) states)))
-                     (ov (and state (make-overlay beg (prop-match-end match) nil t))))
-                (when ov
-                  (overlay-put ov 'my-speedbar-status t)
-                  (overlay-put ov 'evaporate t)
-                  (overlay-put ov 'priority 10)
-                  (overlay-put ov 'face
-                               (nth (if (memq 'speedbar-selected-face
-                                              (ensure-list (get-text-property beg 'face)))
-                                        3 2)
-                                    (assq state my-speedbar--status-faces))))))))))))
-
-(defun my-speedbar--colorize-after-save ()
-  "Refresh the project view's git colors after a file is saved."
-  (when (and my-speedbar-project-view-p (buffer-live-p speedbar-buffer)
-             buffer-file-name
-             (string-prefix-p my-speedbar--project-root
-                              (expand-file-name buffer-file-name)))
-    (setq my-speedbar--git-status nil)
-    (my-speedbar--colorize)))
-
-
-;;; Project view support
 (defun my-speedbar-project-file-lists (orig directory)
   "In the project view, drop untracked files and directories from ORIG's result."
   (let ((result (funcall orig directory))
@@ -390,10 +147,10 @@ File names are absolute."
     (if (not tracked)
         result
       (let ((dir (file-name-as-directory (expand-file-name directory))))
-        (cons (seq-filter (lambda (d) (gethash (concat dir d "/") (nth 2 tracked)))
+        (list (seq-filter (lambda (d) (gethash (concat dir d "/") (nth 2 tracked)))
                           (car result))
-              (list (seq-filter (lambda (f) (gethash (concat dir f) (nth 1 tracked)))
-                                (cadr result))))))))
+              (seq-filter (lambda (f) (gethash (concat dir f) (nth 1 tracked)))
+                          (cadr result)))))))
 
 (defun my-speedbar--project-switch-root ()
   "Return the project root to draw for the current buffer, or nil to do nothing.
@@ -410,10 +167,9 @@ Nil when the buffer is outside any project or in the project already shown."
   (cond ((not my-speedbar-project-view-p)
          (apply orig args))
         ((eq (current-buffer) speedbar-buffer)
-         ;; Directory navigation (`speedbar-dir-follow', `speedbar-up-directory')
-         ;; sets our `default-directory'; honor it unless it leaves the project.
-         ;; A `setq', not a `let': speedbar resolves row paths against this buffer's
-         ;; `default-directory', so it must stay at the directory drawn.
+         ;; Directory navigation sets our `default-directory'; honor it unless
+         ;; it leaves the project.  A `setq', not a `let': speedbar resolves row
+         ;; paths against it, so it must stay at the directory drawn.
          (unless (string-prefix-p my-speedbar--project-root
                                   (expand-file-name default-directory))
            (setq default-directory my-speedbar--project-root))
@@ -430,25 +186,8 @@ Nil when the buffer is outside any project or in the project already shown."
             (my-speedbar--project-switch-root))
     (apply orig args)))
 
-(defun my-speedbar--project-mode-line ()
-  "Mode-line text naming the project shown by the project view."
-  (my-modeline-dedicated-line
-   (concat (propertize "project: " 'face '(:inherit mode-line-emphasis :slant normal))
-           (propertize (file-name-nondirectory
-                        (directory-file-name my-speedbar--project-root))
-                       'face '(:inherit mode-line-buffer-id :slant normal)))))
-
-(defun my-speedbar-project-mode-line (orig &rest args)
-  "In the project view, show the project name instead of speedbar's own line."
-  (if (not my-speedbar-project-view-p)
-      (apply orig args)
-    (when (buffer-live-p speedbar-buffer)
-      (with-current-buffer speedbar-buffer
-        (setq mode-line-format '(:eval (my-speedbar--project-mode-line)))
-        (force-mode-line-update)))))
-
 (defun my-speedbar-project-view-exit (&rest _)
-  "Leave the project view before speedbar switches to another view."
+  "Leave the project view."
   (when my-speedbar-project-view-p
     (setq my-speedbar-project-view-p nil
           speedbar-full-text-cache nil
@@ -460,7 +199,8 @@ Nil when the buffer is outside any project or in the project already shown."
         my-speedbar--git-status nil))
 
 (defun my-speedbar-project-view ()
-  "Show only the git-tracked files of the current project in speedbar."
+  "Show only the current project's files in speedbar.
+Under version control, only tracked files are shown."
   (interactive)
   (unless (derived-mode-p 'speedbar-mode)
     (user-error "Not in a speedbar buffer"))
@@ -470,9 +210,8 @@ Nil when the buffer is outside any project or in the project already shown."
                                                  (window-buffer mru))))
                    (my-speedbar--root-of default-directory)
                    (user-error "Not in a project"))))
-    (setq my-speedbar--tracked nil)
     (unless (my-speedbar--tracked root)
-      (user-error "No git-tracked files in %s" root))
+      (user-error "No project files in %s" root))
     (unless (equal speedbar-initial-expansion-list-name "files")
       (speedbar-change-initial-expansion-list "files"))
     (setq my-speedbar--project-root root
@@ -481,253 +220,258 @@ Nil when the buffer is outside any project or in the project already shown."
           speedbar-full-text-cache nil
           speedbar-shown-directories nil)
     (speedbar-refresh)
-    (speedbar-set-mode-line-format)))
+    ;; Highlight the current file now, not only after leaving speedbar.
+    (when (and mru (not (eq mru (selected-window))))
+      (setq speedbar-last-selected-file nil)
+      (with-selected-window mru (speedbar-stealthy-updates)))))
 
-(defun my-speedbar--reveal-file (file)
-  "Expand the directories above FILE in the speedbar buffer; non-nil if any opened."
-  (with-current-buffer speedbar-buffer
-    (let ((root (file-name-as-directory (expand-file-name default-directory)))
-          (dir nil)
-          (opened nil))
-      (when (string-prefix-p root file)
-        (setq dir root)
-        (dolist (part (butlast (split-string (substring file (length root)) "/" t)))
-          (setq dir (concat dir part "/"))
-          (unless (member dir speedbar-shown-directories)
-            (when (ignore-errors (speedbar-directory-line dir))
-              (speedbar-expand-line)
-              (setq opened t)))))
-      opened)))
-
-(defun my-speedbar-sync-to-last-window ()
-  "Update speedbar for the window that was active before it, like its idle timer.
-Opens the directories above that window's file so its row is visible.
-Selection stays in the speedbar."
-  (interactive)
-  (if-let* ((win (get-mru-window nil nil t)))
-      (let ((speedbar-update-flag t)
-            (file (buffer-file-name (window-buffer win))))
-        (with-selected-window win (speedbar-timer-fn))
-        (when (and file my-speedbar-project-view-p
-                   (my-speedbar--reveal-file (expand-file-name file)))
-          (setq speedbar-last-selected-file nil)
-          (with-selected-window win (speedbar-timer-fn))))
-    (user-error "No other window")))
-
-;; Speedbar wraps every mode's mode line in << and >>; strip them off.
-(defun my-speedbar--strip-arrows ()
-  "Restyle the speedbar mode line.
-The files display gets the dedicated-window mode line from modeline.el;
-the others just lose the leading << and trailing >>."
-  (when (and (buffer-live-p speedbar-buffer)
-             (not (bound-and-true-p my-speedbar-project-view-p)))
+(defun my-speedbar--show-file (window)
+  "In the files view, highlight WINDOW's file in its directory.
+Speedbar only follows files while another window is selected."
+  (when-let* (((speedbar-window--live-p))
+              (file (buffer-file-name (window-buffer window))))
     (with-current-buffer speedbar-buffer
-      (if (equal speedbar-initial-expansion-list-name "files")
-          (setq-local mode-line-format my-modeline-format)
-        (when (listp mode-line-format)
-          (setq-local mode-line-format
-                      (mapcar (lambda (elt)
-                                (if (stringp elt)
-                                    (replace-regexp-in-string
-                                     "\\`<<\\s-*\\|\\s-*>>\\'" "" elt)
-                                  elt))
-                              mode-line-format))))
-      (force-mode-line-update))))
+      (setq default-directory (file-name-directory file))
+      (speedbar-refresh)
+      (setq speedbar-last-selected-file nil)
+      (with-selected-window window (speedbar-stealthy-updates)))))
 
-;; Style the root directory path at the top like a header: boxed, on the
-;; margin background.
-(defface my-speedbar-root-face '((t :extend t))
-  "Face layered over speedbar's root directory path line."
-  :group 'speedbar)
+(defun my-speedbar--files-view-shown (view)
+  "Highlight the current file after switching to VIEW, if it is the files view."
+  (when (equal view "files")
+    (my-speedbar--show-file (get-mru-window nil nil t))))
 
-(defun my-speedbar-update-root-face (&rest _)
-  "Recompute `my-speedbar-root-face' from the current modus palette."
-  (when (fboundp 'modus-themes-get-color-value)
-    (let ((bg (modus-themes-get-color-value 'bg-margins t))
-          (border (modus-themes-get-color-value 'border t)))
-      (when (and (stringp bg) (stringp border))
-        (set-face-attribute 'my-speedbar-root-face nil
-                            :background bg
-                            :box `(:line-width -1 :color ,border))))))
+(defun my-speedbar-window-open (&rest _)
+  "Focus a newly opened speedbar window and pick its view.
+A file in a project gets the project view; any other file leaves it."
+  (when (speedbar-window--live-p)
+    (let ((file (buffer-file-name))
+          (origin (selected-window)))
+      (select-window speedbar--window)
+      (when file
+        (if (my-speedbar--root-of (file-name-directory file))
+            ;; Stay in the files view if the project has no files to list.
+            (condition-case err
+                (my-speedbar-project-view)
+              (user-error (message "%s" (error-message-string err))))
+          (my-speedbar-project-view-exit))
+        ;; The project view highlights the current file itself.
+        (unless my-speedbar-project-view-p
+          (my-speedbar--show-file origin)))
+      ;; Without a current file, point is left on the hidden root line.
+      (when (invisible-p (point))
+        (forward-line 1))
+      (speedbar-position-cursor-on-line))))
 
-(defun my-speedbar--root-face (orig &rest args)
-  "Call ORIG with ARGS, then layer `my-speedbar-root-face' over what it drew."
-  (let ((start (point)))
-    (prog1 (apply orig args)
-      (add-face-text-property start (point) 'my-speedbar-root-face t))))
+;;; Git state colors
+;; Overlays, so they layer over the current-file highlight speedbar puts on the
+;; name with text properties.
 
-;; Follow the current file after a shorter idle time than `dframe-update-speed'
-;; (which is global and shared with other dframe users).
-(defvar my-speedbar-update-speed 0.2
-  "Idle seconds before speedbar follows the current file.")
+(defun my-speedbar--git-status (root)
+  "Return a hash of file name -> `modified', `added' or `conflict' for ROOT.
+File names are absolute."
+  (unless (equal (car my-speedbar--git-status) root)
+    (require 'vc-git)
+    (let ((states (make-hash-table :test #'equal))
+          (default-directory root)
+          ;; Porcelain paths are relative to the repository, not to ROOT.
+          (top (expand-file-name (or (vc-git-root root) root))))
+      (with-temp-buffer
+        (when (zerop (process-file "git" nil '(t nil) nil
+                                   "status" "--porcelain=v1" "-z" "--untracked-files=no"))
+          (let ((entries (split-string (buffer-string) "\0" t)))
+            (while entries
+              (let* ((entry (pop entries))
+                     (xy (substring entry 0 2)))
+                (when (string-match-p "[RC]" xy)
+                  (pop entries))
+                (puthash (concat top (substring entry 3))
+                         (cond ((or (string-match-p "U" xy) (member xy '("AA" "DD")))
+                                'conflict)
+                               ((equal xy "A ") 'added)
+                               (t 'modified))
+                         states))))))
+      (setq my-speedbar--git-status (cons root states))))
+  (cdr my-speedbar--git-status))
 
-(defun my-speedbar--update-speed (args)
-  "Replace the timer interval in ARGS with `my-speedbar-update-speed'."
-  (if (car args) (list my-speedbar-update-speed) args))
+(defun my-speedbar--state-face (state selected)
+  "Return the face for a file in git STATE.
+The SELECTED file gets only the background, keeping its own foreground."
+  (pcase-let* ((`(,color ,face) (alist-get state '((modified bg-changed warning)
+                                                  (added bg-added success)
+                                                  (conflict bg-removed error))))
+               (bg (and (fboundp 'modus-themes-get-color-value)
+                        (ignore-errors (modus-themes-get-color-value color)))))
+    (cond (selected (and bg (list :background bg)))
+          (bg (list (list :background bg) face))
+          (t face))))
 
+(defun my-speedbar--colorize (&rest _)
+  "Color the file names in the project view by their git state."
+  (when (and my-speedbar-project-view-p (buffer-live-p speedbar-buffer))
+    (with-current-buffer speedbar-buffer
+      (remove-overlays (point-min) (point-max) 'my-speedbar-status t)
+      (let ((states (my-speedbar--git-status my-speedbar--project-root)))
+        (save-excursion
+          (goto-char (point-min))
+          (while-let ((match (text-property-search-forward
+                              'speedbar-function 'speedbar-find-file t)))
+            (when-let* ((beg (prop-match-beginning match))
+                        (file (save-excursion (goto-char beg) (speedbar-line-file)))
+                        (state (gethash (expand-file-name file) states))
+                        (ov (make-overlay beg (prop-match-end match) nil t)))
+              (overlay-put ov 'my-speedbar-status t)
+              (overlay-put ov 'evaporate t)
+              (overlay-put ov 'priority 10)
+              (overlay-put ov 'face
+                           (my-speedbar--state-face
+                            state (memq 'speedbar-selected-face
+                                        (ensure-list (get-text-property beg 'face))))))))))))
+
+(defun my-speedbar--colorize-after-save ()
+  "Refresh the project view's git colors after a file is saved."
+  (when (and my-speedbar-project-view-p buffer-file-name
+             (string-prefix-p my-speedbar--project-root
+                              (expand-file-name buffer-file-name)))
+    (setq my-speedbar--git-status nil)
+    (my-speedbar--colorize)))
+
+;;; Following the current file
 ;; In window mode the speedbar window isn't selected, so moving point to the
 ;; newly current file doesn't scroll it; recenter when the file isn't in view.
+
 (defun my-speedbar--reveal (orig &rest args)
-  "Call ORIG; if the current file changed, scroll speedbar to show its row."
-  (let ((before speedbar-last-selected-file))
+  "Call ORIG; if the current file changed, scroll speedbar to show its row.
+In the project view, first open the folders above the new file."
+  (let ((before speedbar-last-selected-file)
+        (file (buffer-file-name (window-buffer))))
+    ;; Only on a change, so that a folder closed by hand stays closed.
+    (when (and my-speedbar-project-view-p file (not (equal file before)))
+      (with-current-buffer speedbar-buffer
+        (let ((dir (file-name-as-directory (expand-file-name default-directory)))
+              (file (expand-file-name file)))
+          (when (string-prefix-p dir file)
+            (dolist (part (butlast (split-string (substring file (length dir)) "/" t)))
+              (setq dir (concat dir part "/"))
+              (when (and (not (member dir speedbar-shown-directories))
+                         (ignore-errors (speedbar-directory-line dir)))
+                (speedbar-expand-line)))))))
     (prog1 (apply orig args)
       (when (and speedbar-last-selected-file
                  (not (equal before speedbar-last-selected-file))
                  (speedbar-window--live-p))
-        (let ((win speedbar--window))
-          (save-current-buffer
-            (when (speedbar-find-selected-file speedbar-last-selected-file)
-              (beginning-of-line)
-              (set-window-point win (point))
-              (unless (pos-visible-in-window-p (point) win)
-                (with-selected-window win (recenter))))))))))
-
-;; The files display's mode line is modeline.el's dedicated-window one: a pin,
-;; then the label below, closing the window on click.
-(defvar-local my-speedbar--file-count-cache nil
-  "Cons of (`buffer-chars-modified-tick' . COUNT) for the speedbar buffer.")
-
-(defun my-speedbar--file-count ()
-  "Number of file rows currently listed in the speedbar buffer."
-  (let ((tick (buffer-chars-modified-tick)))
-    (if (eq (car my-speedbar--file-count-cache) tick)
-        (cdr my-speedbar--file-count-cache)
-      (let ((count 0) (pos (point-min)))
-        (while pos
-          (when (eq (get-text-property pos 'speedbar-function) 'speedbar-find-file)
-            (cl-incf count))
-          (setq pos (next-single-property-change pos 'speedbar-function)))
-        (setq my-speedbar--file-count-cache (cons tick count))
-        count))))
-
-(defun my-speedbar-modeline-label ()
-  "Auto-update glyph and file count for the dedicated mode line."
-  (let ((icon (or (my-modeline-icon-safe
-                   #'nerd-icons-mdicon
-                   (if speedbar-update-flag "nf-md-sync" "nf-md-sync_off")
-                   :face (if speedbar-update-flag 'mode-line-emphasis 'shadow))
-                  (if speedbar-update-flag "#" "!")))
-        (count (my-speedbar--file-count)))
-    (format "%s %d %s" icon count (if (= count 1) "file" "files"))))
-
-(defun my-speedbar-modeline-help ()
-  "Directory, project root and auto-refresh state for the mode line's help."
-  (let ((proj (ignore-errors (project-current nil default-directory))))
-    (format "Directory: %s\nProject root: %s\nAuto-refresh: %s"
-            (abbreviate-file-name default-directory)
-            (if proj (abbreviate-file-name (project-root proj)) "none")
-            (if speedbar-update-flag "on" "off"))))
-
-;; Imenu returns just ("*Rescan*") when a file has no tags, which speedbar
-;; treats as a real list.  Return nil (no tags; t would mean "error, try the
-;; next backend") so the file's button becomes [?].
-(defun my-speedbar--no-tags-imenu (result)
-  "Return nil when RESULT has only *Rescan* or nils."
-  (if (and (consp result)
-           (seq-every-p (lambda (e) (or (null e) (equal (car-safe e) "*Rescan*")))
-                        result))
-      nil
-    result))
-
-(defun my-speedbar--no-tags-dynamic (orig file)
-  "Message \"No tags in FILE\" and return nil when ORIG finds no entries.
-ORIG returns (INSERT-FN) with no entries when the imenu result was empty."
-  (let ((result (funcall orig file)))
-    (when (and result (null (cdr result)))
-      (setq result nil))
-    (unless result
-      (message "No tags in %s" (file-name-nondirectory file)))
-    result))
+        (save-current-buffer
+          (when (speedbar-find-selected-file speedbar-last-selected-file)
+            (speedbar-position-cursor-on-line)
+            (set-window-point speedbar--window (point))
+            (unless (pos-visible-in-window-p (point) speedbar--window)
+              (with-selected-window speedbar--window (recenter)))))))))
 
 ;; A redraw erases the buffer and restores the old scroll position, which no
-;; longer matches the new contents.  Start from the top instead, so locating
-;; the current file afterwards scrolls from a known place.  An in-place
+;; longer matches the new contents.  Start from the top instead.  An in-place
 ;; expansion doesn't erase anything and keeps its position.
 (defun my-speedbar--reset-top (orig &rest args)
   "Call ORIG with ARGS; if it redrew the speedbar buffer, scroll to the top."
   (if (not (buffer-live-p speedbar-buffer))
       (apply orig args)
     (let ((token (list nil)))
+      ;; ORIG doesn't say whether it erased the buffer.  Stamp the first
+      ;; character: if the stamp is gone afterwards, it did.
       (with-current-buffer speedbar-buffer
         (when (> (point-max) (point-min))
-          ;; ORIG doesn't say whether it erased the buffer or expanded a
-          ;; directory in place.  Stamp the first character with a unique
-          ;; value: if it's gone afterwards, the buffer was erased and
-          ;; refilled (a stale stamp from cached text won't match TOKEN).
           (with-silent-modifications
             (put-text-property (point-min) (1+ (point-min))
                                'my-redraw-token token))))
-      ;; ORIG leaves the speedbar buffer current.  The stealthy
-      ;; `speedbar-update-current-file' that follows in the same timer tick
-      ;; reads `buffer-file-name' from the current buffer, so without
-      ;; restoring it the highlight can't move until the next tick.
+      ;; ORIG leaves the speedbar buffer current, but the current-file update
+      ;; later in the same timer tick reads `buffer-file-name' from here.
       (prog1 (save-current-buffer (apply orig args))
         (with-current-buffer speedbar-buffer
-          (if (eq (get-text-property (point-min) 'my-redraw-token) token)
-              (with-silent-modifications
-                (remove-text-properties (point-min) (1+ (point-min))
-                                        '(my-redraw-token nil)))
+          (unless (eq (get-text-property (point-min) 'my-redraw-token) token)
             (goto-char (point-min))
             (when-let* ((win (get-buffer-window speedbar-buffer 0)))
               (set-window-point win (point-min))
               (set-window-start win (point-min)))))))))
 
-;;; Legacy fixup for v31
-(defun my-v31-fixups ()
-  "Fixups that I think can be removed in v32."
-  (advice-add 'speedbar-window-mode :before #'my-speedbar-window-ensure-mode)
-  ;; The stock `dframe-help-echo' tests `dframe-help-echo-function' in whatever
-  ;; buffer is current, so the tooltip vanishes whenever the selected window
-  ;; isn't the speedbar.  Give the variable a global default as well as the
-  ;; speedbar-local value so the stock function works from any buffer.
+;; Imenu returns just ("*Rescan*") when a file has no tags, which speedbar
+;; treats as a real list.  Returning nil turns the file's button into [?].
+(defun my-speedbar--no-tags (orig file)
+  "Message \"No tags in FILE\" and return nil when ORIG finds no entries."
+  (let ((result (funcall orig file)))
+    (if (seq-every-p (lambda (e) (or (null e) (equal (car-safe e) "*Rescan*")))
+                     (cdr result))
+        (ignore (message "No tags in %s" (file-name-nondirectory file)))
+      result)))
+
+;;; Root header
+;; Show the directory as clickable breadcrumbs in a fixed header line, like
+;; Dirvish, in place of speedbar's root path line.
+
+(defun my-speedbar--header ()
+  "Return breadcrumbs for the directory speedbar shows."
+  (let* ((dir (abbreviate-file-name default-directory))
+         (prefix (if (string-prefix-p "/" dir) "/" ""))
+         (sep (format " %s " (if (require 'nerd-icons nil t)
+                                 (nerd-icons-faicon "nf-fa-angle_right")
+                               ">")))
+         (crumbs
+          (mapcar
+           (lambda (part)
+             (setq prefix (concat prefix part "/"))
+             (let ((target (expand-file-name prefix)))
+               (propertize
+                (string-replace "%" "%%" part)
+                'mouse-face 'highlight
+                'local-map (define-keymap
+                             "<header-line> <mouse-1>"
+                             (lambda (event)
+                               (interactive "e")
+                               (with-selected-window (posn-window (event-start event))
+                                 (speedbar-directory-buttons-follow nil target nil)))))))
+           (split-string dir "/" t))))
+    ;; Drop outer directories until the current one fits.
+    (while (and (cdr crumbs)
+                (>= (string-width (string-join crumbs sep)) (1- (window-width))))
+      (pop crumbs))
+    (concat " " (string-join crumbs sep))))
+
+(defun my-speedbar--header-line (&rest _)
+  "Show the header line in the files view only."
+  (with-current-buffer speedbar-buffer
+    (setq header-line-format
+          (and (equal speedbar-initial-expansion-list-name "files")
+               '(:eval (my-speedbar--header))))))
+
+(defun my-speedbar--hide-root-line (orig &rest args)
+  "Call ORIG with ARGS, then hide the root path line it drew."
+  (let ((start (point)))
+    (prog1 (apply orig args)
+      (put-text-property start (point) 'invisible t))))
+
+;;; Setup
+
+(with-eval-after-load 'speedbar
+  ;; The stock `dframe-help-echo' reads `dframe-help-echo-function' in whatever
+  ;; buffer is current, so set it globally too, not only speedbar-locally.
   (setq-default dframe-help-echo-function #'my-speedbar-help-echo)
   (add-hook 'speedbar-mode-hook
             (lambda () (setq-local dframe-help-echo-function
                                    #'my-speedbar-help-echo)))
-  (keymap-set speedbar-mode-map "h" #'my-speedbar-describe-keymap)
-  (keymap-set speedbar-mode-map "q" #'my-speedbar-quit)
-  (keymap-set speedbar-mode-map "Q" #'undefined)
-  (keymap-set speedbar-mode-map "b" #'my-speedbar-show-buffers)
-  (keymap-set speedbar-mode-map "f" #'my-speedbar-show-files)
-  (keymap-set speedbar-mode-map "r" #'my-speedbar-show-previous-display))
+  (setq speedbar-show-unknown-files t
+        ;; Follow the current file in terminal frames too; off there by default.
+        speedbar-update-flag t
+        speedbar-obj-do-check nil
+        speedbar-vc-do-check nil
+        speedbar-prefer-window t
+        speedbar-window-side 'right
+        speedbar--window-width 48
+        speedbar-window-max-width 128)
 
-;;; Main Setup
-(with-eval-after-load 'speedbar
-  ;; show all files
-  (setq speedbar-show-unknown-files t)
-  ;; Don't check and show vc or compile state.
-  (setq speedbar-obj-do-check nil)
-  (setq speedbar-vc-do-check nil)
-  ;; don't use a separate frame,
-  (setq speedbar-prefer-window t)
-  (setq speedbar-window-side 'right)
-  (setq speedbar--window-width 48)
-  (setq speedbar-window-default-width 48) ;; EMACS-31
-  (setq speedbar-window-max-width 128)
+  ;; `evil-collection' covers most keys, but not these.
+  (map! :map speedbar-mode-map
+        :n "q"  #'speedbar-close
+        :n "ZQ" #'speedbar-close
+        :n "p"  #'my-speedbar-project-view)
 
-  ;; Do fixups for v31
-  (my-v31-fixups)
-  (advice-add 'speedbar-item-info-file-helper :override
-              #'my-speedbar-item-info-file)
-  (advice-add 'speedbar-insert-image-button-maybe :around #'my-speedbar-glyph)
-  (advice-add 'speedbar-file-lists :around #'my-speedbar-project-file-lists)
-  (advice-add 'speedbar-update-directory-contents :around
-              #'my-speedbar-project-update-contents)
-  (advice-add 'speedbar-update-localized-contents :around
-              #'my-speedbar-project-update-localized)
-  (advice-add 'speedbar-set-mode-line-format :around #'my-speedbar-project-mode-line)
-  (advice-add 'speedbar-change-initial-expansion-list :before
-              #'my-speedbar-project-view-exit)
-  (advice-add 'speedbar-refresh :before #'my-speedbar-project-refresh)
-  (my-speedbar-update-status-faces)
-  (add-hook 'enable-theme-functions #'my-speedbar-update-status-faces)
-  (advice-add 'speedbar-update-directory-contents :after #'my-speedbar--colorize)
-  (advice-add 'speedbar-update-current-file :after #'my-speedbar--colorize)
-  (advice-add 'speedbar-expand-line :after #'my-speedbar--colorize)
-  (add-hook 'after-save-hook #'my-speedbar--colorize-after-save)
-
-  (define-key speedbar-mode-map "P" #'my-speedbar-project-view)
-  (add-hook 'context-menu-functions #'my-speedbar-context-menu 60)
   (setq speedbar-easymenu-definition-special
         (append speedbar-easymenu-definition-special
                 (list "----"
@@ -735,34 +479,55 @@ ORIG returns (INSERT-FN) with no entries when the imenu result was empty."
                        (save-excursion (beginning-of-line) (looking-at "[0-9]+: *[[<]"))]
                       ["Copy Full Path" my-speedbar-copy-path
                        (save-excursion (beginning-of-line) (looking-at "[0-9]+: *[[<]"))])))
-  ;; `o' only acts in the project view; elsewhere it stays unbound.
-  (define-key speedbar-mode-map "o"
-              '(menu-item "" my-speedbar-sync-to-last-window
-                          :filter (lambda (cmd) (and my-speedbar-project-view-p cmd))))
-  (advice-add 'speedbar-set-mode-line-format :after #'my-speedbar--strip-arrows)
-  (my-speedbar-update-root-face)
-  (add-hook 'enable-theme-functions #'my-speedbar-update-root-face)
-  (advice-add 'speedbar-directory-buttons :around #'my-speedbar--root-face)
 
-  ;; Just set directories to bold.
-  (when (fboundp 'modus-themes-get-color-value)
-    (set-face-attribute 'speedbar-directory-face nil
-                        :foreground (modus-themes-get-color-value 'fg-main)))
-  (advice-add 'speedbar-set-timer :filter-args #'my-speedbar--update-speed)
-  (advice-add 'speedbar-update-current-file :around #'my-speedbar--reveal)
-  (with-eval-after-load 'modeline
-    (add-to-list 'my-modeline-dedicated-window-modes
-                 '(speedbar-mode . my-speedbar-quit))
-    (add-to-list 'my-modeline-dedicated-label-functions
-                 '(speedbar-mode . my-speedbar-modeline-label))
-    (add-to-list 'my-modeline-dedicated-help-functions
-                 '(speedbar-mode . my-speedbar-modeline-help)))
-  (advice-add 'speedbar-fetch-dynamic-imenu :filter-return #'my-speedbar--no-tags-imenu)
-  (advice-add 'speedbar-fetch-dynamic-tags :around #'my-speedbar--no-tags-dynamic)
+  (advice-add 'speedbar-directory-buttons :around #'my-speedbar--hide-root-line)
+  (advice-add 'speedbar-reconfigure-keymaps :after #'my-speedbar--header-line)
+
+  (advice-add 'speedbar-window-mode :after #'my-speedbar-window-open)
+  (advice-add 'speedbar-item-info-file-helper :around #'my-speedbar-item-info-vc)
+  (advice-add 'speedbar-insert-image-button-maybe :around #'my-speedbar-glyph)
+  (advice-add 'speedbar-file-lists :around #'my-speedbar-project-file-lists)
+  (advice-add 'speedbar-update-directory-contents :around
+              #'my-speedbar-project-update-contents)
+  (advice-add 'speedbar-update-directory-contents :after #'my-speedbar--colorize)
   (advice-add 'speedbar-update-directory-contents :around #'my-speedbar--reset-top)
+  (advice-add 'speedbar-update-localized-contents :around
+              #'my-speedbar-project-update-localized)
+  (advice-add 'speedbar-change-initial-expansion-list :before
+              #'my-speedbar-project-view-exit)
+  (advice-add 'speedbar-change-initial-expansion-list :after
+              #'my-speedbar--files-view-shown)
+  (advice-add 'speedbar-refresh :before #'my-speedbar-project-refresh)
+  (advice-add 'speedbar-update-current-file :around #'my-speedbar--reveal)
+  (advice-add 'speedbar-update-current-file :after #'my-speedbar--colorize)
+  (advice-add 'speedbar-expand-line :after #'my-speedbar--colorize)
+  (add-hook 'after-save-hook #'my-speedbar--colorize-after-save)
+  (advice-add 'speedbar-fetch-dynamic-tags :around #'my-speedbar--no-tags)
+  ;; Follow the current file sooner than `dframe-update-speed', which other
+  ;; dframe users share.
+  (advice-add 'speedbar-set-timer :filter-args
+              (lambda (args) (if (car args) '(0.2) args)))
 
-  ;; Markdown isn't a supported extension by default, so its files can't be expanded into tags.
+  ;; Without this, Markdown files can't be expanded into tags.
   (speedbar-add-supported-extension '(".md" ".markdown")))
 
-(provide 'speedbar-config)
+;; Name the project in the mode line while in the project view.
+(with-eval-after-load 'doom-modeline
+  (doom-modeline-def-segment speedbar-name
+    (if (not my-speedbar-project-view-p)
+        (propertize " %b" 'face (doom-modeline-face 'doom-modeline-buffer-major-mode))
+      (concat
+       (propertize " project: " 'face (doom-modeline-face 'doom-modeline-buffer-major-mode))
+       (propertize (string-replace
+                    "%" "%%" (file-name-nondirectory
+                              (directory-file-name my-speedbar--project-root)))
+                   'face (doom-modeline-face 'doom-modeline-project-name)))))
+
+  (doom-modeline-def-segment speedbar-info
+    (concat
+     (propertize "%l " 'face (doom-modeline-face))
+     (unless my-speedbar-project-view-p
+       (propertize (doom-modeline-project-name)
+                   'face (doom-modeline-face 'doom-modeline-project-name))))))
+
 ;;; speedbar-config.el ends here
