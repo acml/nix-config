@@ -54,61 +54,61 @@
 ;;; gptel
 
 ;; The work host sets its own backend in work.el.
-(unless my/work-host-p
-  (use-package! gptel
-    :defer t
-    :hook (gptel-post-stream-hook . gptel-auto-scroll)
-    :config
-    (setq gptel-include-reasoning 'ignore
-          gptel-model 'gpt-4.1
-          gptel-backend (gptel-make-gh-copilot "Copilot"))
-    ;; Heavy backends are only registered the first time the menu is opened.
-    (add-transient-hook! 'gptel-menu
-      (gptel-make-gemini "Gemini" :key #'gptel-api-key-from-auth-source :stream t)
-      (gptel-make-kagi   "Kagi"   :key #'gptel-api-key-from-auth-source)
-      (gptel-make-openai "Groq"
-        :host "api.groq.com" :endpoint "/openai/v1/chat/completions"
-        :stream t :key #'gptel-api-key-from-auth-source
-        :models '(openai/gpt-oss-120b openai/gpt-oss-20b qwen/qwen3.8-27b))
-      (gptel-make-openai "MistralLeChat"
-        :host "api.mistral.ai" :endpoint "/v1/chat/completions"
-        :protocol "https" :key #'gptel-api-key-from-auth-source
-        :models '("mistral-small"))
-      (gptel-make-openai "Github Models"
-        :host "models.inference.ai.azure.com" :endpoint "/chat/completions?api-version=2024-05-01-preview"
-        :stream t :key #'gptel-api-key-from-auth-source
-        :models '(gpt-4o))
-      (gptel-make-openai "NovitaAI"
-        :host "api.novita.ai" :endpoint "/v3/openai"
-        :key #'gptel-api-key-from-auth-source :stream t
-        :models '(;; has many more, check https://novita.ai/llm-api
-                  meta-llama/llama-3.2-1b-instruct
-                  qwen/qwen3-4b-fp8
-                  baidu/ernie-4.5-0.3b
-                  google/gemma-3-1b-it))
-      (gptel-make-openai "AI/ML API"
-        :host "api.aimlapi.com" :endpoint "/v1/chat/completions"
-        :stream t :key #'gptel-api-key-from-auth-source
-        :models '(google/gemma-3n-e4b-it
-                  google/gemma-3-12b-it
-                  google/gemma-3-4b-it
-                  google/gemma-3-1b-it
-                  gpt-4o))
-      (gptel-make-openai "OpenRouter"
-        :host "openrouter.ai" :endpoint "/api/v1/chat/completions"
-        :stream t :key #'gptel-api-key-from-auth-source
-        :models '(z-ai/glm-5.3:free
-                  nvidia/nemotron-3-ultra-550b-a55b:free
-                  nvidia/nemotron-3.5-super-vl:free
-                  nvidia/nemotron-3.5-lightning:free
-                  nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free
-                  google/gemma-4-31b-it:free
-                  google/gemma-4-26b-a4b-it:free
-                  prime-intellect/intellect-4:free
-                  recursive/flint-v1.1:free
-                  liquid/lfm-3-1.7b:free))
-      (when (fboundp 'macher-install)
-        (run-with-idle-timer 1 nil #'macher-install)))))
+(use-package! gptel
+  :unless my/work-host-p
+  :defer t
+  :config
+  (add-hook 'gptel-post-stream-hook #'gptel-auto-scroll)
+  (setq gptel-include-reasoning 'ignore
+        gptel-model 'gpt-4.1
+        gptel-backend (gptel-make-gh-copilot "Copilot"))
+  ;; Heavy backends are only registered the first time the menu is opened.
+  (add-transient-hook! 'gptel-menu
+    (gptel-make-gemini "Gemini" :key #'gptel-api-key-from-auth-source :stream t)
+    (gptel-make-kagi   "Kagi"   :key #'gptel-api-key-from-auth-source)
+    (gptel-make-openai "Groq"
+      :host "api.groq.com" :endpoint "/openai/v1/chat/completions"
+      :stream t :key #'gptel-api-key-from-auth-source
+      :models '(openai/gpt-oss-120b openai/gpt-oss-20b qwen/qwen3.8-27b))
+    (gptel-make-openai "MistralLeChat"
+      :host "api.mistral.ai" :endpoint "/v1/chat/completions"
+      :protocol "https" :key #'gptel-api-key-from-auth-source
+      :models '("mistral-small"))
+    (gptel-make-openai "Github Models"
+      :host "models.inference.ai.azure.com" :endpoint "/chat/completions?api-version=2024-05-01-preview"
+      :stream t :key #'gptel-api-key-from-auth-source
+      :models '(gpt-4o))
+    (gptel-make-openai "NovitaAI"
+      :host "api.novita.ai" :endpoint "/v3/openai"
+      :key #'gptel-api-key-from-auth-source :stream t
+      :models '(;; has many more, check https://novita.ai/llm-api
+                meta-llama/llama-3.2-1b-instruct
+                qwen/qwen3-4b-fp8
+                baidu/ernie-4.5-0.3b
+                google/gemma-3-1b-it))
+    (gptel-make-openai "AI/ML API"
+      :host "api.aimlapi.com" :endpoint "/v1/chat/completions"
+      :stream t :key #'gptel-api-key-from-auth-source
+      :models '(google/gemma-3n-e4b-it
+                google/gemma-3-12b-it
+                google/gemma-3-4b-it
+                google/gemma-3-1b-it
+                gpt-4o))
+    (gptel-make-openai "OpenRouter"
+      :host "openrouter.ai" :endpoint "/api/v1/chat/completions"
+      :stream t :key #'gptel-api-key-from-auth-source
+      :models '(z-ai/glm-5.3:free
+                nvidia/nemotron-3-ultra-550b-a55b:free
+                nvidia/nemotron-3.5-super-vl:free
+                nvidia/nemotron-3.5-lightning:free
+                nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free
+                google/gemma-4-31b-it:free
+                google/gemma-4-26b-a4b-it:free
+                prime-intellect/intellect-4:free
+                recursive/flint-v1.1:free
+                liquid/lfm-3-1.7b:free))
+    (when (fboundp 'macher-install)
+      (run-with-idle-timer 1 nil #'macher-install))))
 
 (after! gptel
   (setopt gptel-default-mode #'org-mode

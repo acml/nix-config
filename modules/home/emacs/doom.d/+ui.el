@@ -37,24 +37,24 @@
 ;; restore the previous theme if the prompt is aborted.
 (when (modulep! :completion vertico)
   (after! modus-themes
-    (defvar +modus-themes--original nil
+    (defvar my/modus-themes--original nil
       "Theme that was enabled when the theme selector opened.")
 
     ;; Keep the "Current" group on the original theme instead of the previewed one.
-    (defadvice! +modus-themes-group-original-a (fn &rest args)
+    (defadvice! my/modus-themes-group-original-a (fn &rest args)
       :around #'modus-themes--group-themes
-      (if +modus-themes--original
+      (if my/modus-themes--original
           (cl-letf (((symbol-function 'modus-themes-get-current-theme)
-                     (lambda () +modus-themes--original)))
+                     (lambda () my/modus-themes--original)))
             (apply fn args))
         (apply fn args)))
 
-    (defadvice! +modus-themes-auto-preview-a (fn &rest args)
+    (defadvice! my/modus-themes-auto-preview-a (fn &rest args)
       :around #'modus-themes-select-prompt
       (if (> (minibuffer-depth) 0)     ; the preview itself re-runs the selector
           (apply fn args)
         (let* ((original (car custom-enabled-themes))
-               (+modus-themes--original original)
+               (my/modus-themes--original original)
                previewed timer accepted)
           (unwind-protect
               (minibuffer-with-setup-hook

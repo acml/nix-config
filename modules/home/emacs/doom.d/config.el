@@ -212,6 +212,8 @@
            when (string-suffix-p (substring rest 0 len) inserted) return len
            finally return 0))
 
+(defvar he-string-end)
+
 (defun my/he-strip-duplicate-suffix-a (args)
   "Don't let `he-substitute-string' duplicate the rest of the line.
 ARGS is its argument list, (STRING &optional TRANS-CASE)."
@@ -404,6 +406,8 @@ ARGS is its argument list, (STRING &optional TRANS-CASE)."
 (use-package! rainbow-mode
   :hook ((css-mode scss-mode sass-mode less-css-mode web-mode conf-mode) . rainbow-mode))
 
+(defvar-local my/breadcrumb-icon-cache nil)
+
 (use-package! breadcrumb
   :when (modulep! :tools lsp +eglot)
   :hook (prog-mode . my/breadcrumb-maybe-h)
@@ -414,8 +418,6 @@ ARGS is its argument list, (STRING &optional TRANS-CASE)."
       (breadcrumb-local-mode 1)))
   :config
   (after! nerd-icons
-    (defvar-local my/breadcrumb-icon-cache nil)
-
     (defun my/breadcrumb-invalidate-icon-cache-h (&rest _)
       (setq my/breadcrumb-icon-cache nil))
 
@@ -789,8 +791,6 @@ The sequences are hidden, not removed."
 
 ;;; Sidebars and terminals
 
-(map! :leader :desc "Project sidebar" :n "0" #'treemacs-select-window)
-
 (setq +treemacs-git-mode 'deferred)
 
 (defconst my/treemacs-ignored-regexp
@@ -816,7 +816,7 @@ The sequences are hidden, not removed."
   (add-to-list 'treemacs-ignored-file-predicates #'my/treemacs-ignored-p)
   (run-with-idle-timer 1 nil #'treemacs-follow-mode))
 
-(load! "speedbar-config")
+(load! "+speedbar")
 
 (add-hook! 'ghostel-mode-hook
   (defun my/setup-terminal-font-h ()

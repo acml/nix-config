@@ -9,8 +9,10 @@
 
 (use-package! dired-auto-readme
   :commands dired-auto-readme-mode
-  :config (setq dired-auto-readme-separator "\n")
-  :hook (dired-mode . my/dired-auto-readme-maybe))
+  :config (setq dired-auto-readme-separator "\n"))
+
+;; Not `:hook', which would autoload the function from the package.
+(add-hook 'dired-mode-hook #'my/dired-auto-readme-maybe-h)
 
 (defvar-local my/dired-readme-timer nil)
 
@@ -25,7 +27,7 @@
     (cancel-timer my/dired-readme-timer)
     (setq my/dired-readme-timer nil)))
 
-(defun my/dired-auto-readme-maybe ()
+(defun my/dired-auto-readme-maybe-h ()
   "Enable `dired-auto-readme-mode' on idle if a local README exists."
   (unless (or (file-remote-p default-directory)
               (and (fboundp 'dirvish-side-session-visible-p)
@@ -89,9 +91,10 @@
 ;; The fringe can't show font glyphs, so replace diff-hl's !, ? and i in Dired
 ;; with bitmaps drawn after the nf-oct-diff_* icons.  They are 9px wide to fill
 ;; the left fringe, which Dirvish makes `dirvish-window-fringe' + 1 wide.
-(after! diff-hl-dired
-  (define-fringe-bitmap 'my/vc-insert
-    [#b111111111
+;; The speedbar draws them too.
+(defconst my/vc-bitmaps
+  '((insert
+     #b111111111
      #b100000001
      #b100010001
      #b100010001
@@ -99,9 +102,9 @@
      #b100010001
      #b100010001
      #b100000001
-     #b111111111] nil 9)
-  (define-fringe-bitmap 'my/vc-delete
-    [#b111111111
+     #b111111111)
+    (delete
+     #b111111111
      #b100000001
      #b100000001
      #b100000001
@@ -109,9 +112,9 @@
      #b100000001
      #b100000001
      #b100000001
-     #b111111111] nil 9)
-  (define-fringe-bitmap 'my/vc-change
-    [#b111111111
+     #b111111111)
+    (change
+     #b111111111
      #b100000001
      #b100000001
      #b100111001
@@ -119,9 +122,9 @@
      #b100111001
      #b100000001
      #b100000001
-     #b111111111] nil 9)
-  (define-fringe-bitmap 'my/vc-ignored
-    [#b111111111
+     #b111111111)
+    (ignored
+     #b111111111
      #b100000001
      #b100000101
      #b100001001
@@ -129,9 +132,9 @@
      #b100100001
      #b101000001
      #b100000001
-     #b111111111] nil 9)
-  (define-fringe-bitmap 'my/vc-unknown
-    [#b001111100
+     #b111111111)
+    (unknown
+     #b001111100
      #b010000010
      #b100111001
      #b100001001
@@ -139,7 +142,12 @@
      #b100000001
      #b100010001
      #b010000010
-     #b001111100] nil 9)
+     #b001111100))
+  "Alist of (TYPE . ROWS) of the 9px wide bitmaps for `diff-hl' change types.")
+
+(after! diff-hl-dired
+  (pcase-dolist (`(,type . ,rows) my/vc-bitmaps)
+    (define-fringe-bitmap (intern (format "my/vc-%s" type)) (vconcat rows) nil 9))
   (defun my/diff-hl-dired-bitmap (type _pos)
     "Return the fringe bitmap for a file whose VC status is TYPE."
     (intern (format "my/vc-%s" type)))
@@ -152,12 +160,12 @@
 ;; diff-hl only looks at a directory when it is first listed, so files in
 ;; expanded Dirvish subtrees get no status.  Query each expanded directory on
 ;; its own, as if it had been visited; that also covers nested repositories.
-(after! diff-hl-dired
-  (defvar-local my/diff-hl-dired--base nil
-    "Last (FILE . TYPE) alist diff-hl computed for this Dired buffer.")
-  (defvar-local my/diff-hl-dired--subtrees nil
-    "Alist of (DIR . ((FILE . TYPE)...)) for expanded subtrees.")
+(defvar-local my/diff-hl-dired--base nil
+  "Last (FILE . TYPE) alist diff-hl computed for this Dired buffer.")
+(defvar-local my/diff-hl-dired--subtrees nil
+  "Alist of (DIR . ((FILE . TYPE)...)) for expanded subtrees.")
 
+(after! diff-hl-dired
   (defun my/diff-hl-dired--subtree-dirs ()
     "Return the directories currently expanded in this buffer."
     (cl-loop for ov in (bound-and-true-p dirvish-subtree--overlays)

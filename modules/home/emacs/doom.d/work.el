@@ -1,27 +1,9 @@
-;;; work.el --- Host-specific configuration for work development machine -*- lexical-binding: t; -*-
-;;
-;; Copyright (C) 2022 Ahmet Cemal Özgezer
-;;
-;; Author: Ahmet Cemal Özgezer <ozgezer@gmail.com>
-;; Maintainer: Ahmet Cemal Özgezer <ozgezer@gmail.com>
-;; Created: December 13, 2022
-;; Modified: December 13, 2022
-;; Version: 1.0.0
-;; Keywords: development projectile magit compression
-;; Homepage: https://github.com/acml/nix-config
-;; Package-Requires: ((emacs "31.1") (projectile "2.0") (magit "3.0") (gptel "0.9.9.6"))
-;;
-;; This file is not part of GNU Emacs.
-;;
+;;; $DOOMDIR/work.el --- Work machines -*- lexical-binding: t; -*-
+
 ;;; Commentary:
-;;
-;; Host-specific configuration for the work development machine.
-;; This module provides:
-;; - Custom project type definitions for CM12425, CM12435, and CP12431 projects
-;; - Enhanced Magit repository discovery for multi-repo projects
-;; - File type associations and compression handling
-;; - GPT integration for development assistance
-;;
+;; Project types, multi-repository Magit and Dired status, file types and
+;; GitHub Enterprise for gptel.
+
 ;;; Code:
 
 ;;; Utility Functions
@@ -150,6 +132,9 @@ Remember DIRS, for refreshes, in the buffer FN returns, or else BUFFER-NAME."
 
 ;;; Dired VC Status
 
+(defvar-local work--dired-repo-processes nil
+  "Alist of (DIR . PROCESS) for the status sweeps of this Dired buffer.")
+
 ;; The root of a git_dt project, and folders such as cp1200/components, are not
 ;; repositories themselves, so diff-hl has nothing to show there.  Summarize the
 ;; status of the repositories below them instead.
@@ -157,9 +142,6 @@ Remember DIRS, for refreshes, in the buffer FN returns, or else BUFFER-NAME."
   (defconst work--repo-status-script
     "xargs -0 -r -P8 -n1 sh -c 's=$(git -C \"$0\" status --porcelain 2>/dev/null | cut -c1-2 | sort -u | tr \"\\n\" ,); printf \"%s\\t%s\\n\" \"$s\" \"$0\"'"
     "Print the distinct status codes of each NUL-separated repository on stdin.")
-
-  (defvar-local work--dired-repo-processes nil
-    "Alist of (DIR . PROCESS) for the status sweeps of this Dired buffer.")
 
   (defun work--repos-below (dir)
     "Return the project's repositories below DIR, relative to it."
@@ -224,7 +206,7 @@ CALLBACK receives a (FILE . TYPE) alist, in the current buffer."
                     ((process-live-p old)))
           (kill-process old))
         (setf (alist-get dir work--dired-repo-processes nil nil #'equal) process)
-        (process-send-string process (mapconcat #'identity repos "\0"))
+        (process-send-string process (string-join repos "\0"))
         (process-send-eof process))))
 
   (defadvice! work--dired-update-root-a (&rest _)
@@ -270,7 +252,7 @@ CALLBACK receives a (FILE . TYPE) alist, in the current buffer."
   "Check if project has REQUIRED-FILES but not EXCLUDED-FILES in DIR.
 DIR defaults to current project root."
   (and (projectile-verify-files required-files dir)
-       (not (cl-some (lambda (f) (projectile-verify-file f dir)) excluded-files))))
+       (not (seq-some (lambda (f) (projectile-verify-file f dir)) excluded-files))))
 
 (defun work--logged-build (command)
   "Run COMMAND in parallel, logging to a timestamped file under log/."
@@ -379,5 +361,4 @@ DIR defaults to current project root."
                '("c" "/smb:z004cvhz%ad001.siemens.net@tristkfilesrv:/Data/008_Projects/CP1200/" "CP1200")
                'append))
 
-(provide 'work)
 ;;; work.el ends here
