@@ -241,6 +241,29 @@ Speedbar only follows files while another window is selected."
   (when (equal view "files")
     (my-speedbar--show-file (get-mru-window nil nil t))))
 
+(defun my-speedbar--skip-root-line ()
+  "Move off the hidden root line, to the first entry's name."
+  (when (invisible-p (point))
+    (forward-line 1))
+  (speedbar-position-cursor-on-line))
+
+(defun my-speedbar-show-project (&rest _)
+  "Open speedbar on the current project, keeping the selected window."
+  (require 'speedbar)
+  (let ((origin (selected-window)))
+    ;; Never let a failure here break the project switch itself.
+    (with-demoted-errors "Speedbar: %S"
+      (unless (speedbar-window--live-p)
+        (speedbar-window-mode 1))
+      (select-window speedbar--window)
+      (my-speedbar-project-view)
+      (my-speedbar--skip-root-line))
+    (select-window origin)))
+
+;; Doom's Projectile switch action, and project.el's own command.
+(advice-add '+workspaces-switch-to-project-h :after #'my-speedbar-show-project)
+(advice-add 'project-switch-project :after #'my-speedbar-show-project)
+
 (defun my-speedbar-window-open (&rest _)
   "Focus a newly opened speedbar window and pick its view.
 A file in a project gets the project view; any other file leaves it."
@@ -259,9 +282,7 @@ A file in a project gets the project view; any other file leaves it."
         (unless my-speedbar-project-view-p
           (my-speedbar--show-file origin)))
       ;; Without a current file, point is left on the hidden root line.
-      (when (invisible-p (point))
-        (forward-line 1))
-      (speedbar-position-cursor-on-line))))
+      (my-speedbar--skip-root-line))))
 
 ;;; Git state colors
 ;; Overlays, so they layer over the current-file highlight speedbar puts on the
