@@ -318,6 +318,9 @@ ARGS is its argument list, (STRING &optional TRANS-CASE)."
 
 ;;; Completion and search
 
+;; For `project-find-regexp', xref reference search and Dired's `Q' and `A'.
+(setq xref-search-program 'ripgrep)
+
 (after! embark
   (setq prefix-help-command #'embark-prefix-help-command))
 
