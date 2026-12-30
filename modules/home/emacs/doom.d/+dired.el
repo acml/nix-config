@@ -12,63 +12,41 @@
   :config (setq dired-auto-readme-separator "\n")
   :hook (dired-mode . my/dired-auto-readme-maybe))
 
-(defvar-local my/dar--timer nil)
+(defvar-local my/dired-readme-timer nil)
 
-(defvar my/--readme-cache (make-hash-table :test 'equal)
-  "Per-directory cache: dir -> (mtime . has-readme-p).")
+(defun my/readme-here-p ()
+  "Non-nil if `default-directory' has a README."
+  (seq-some #'file-exists-p
+            '("README.org" "README.md" "README" "README.txt" "Readme.md"
+              "readme.md" "README.markdown" "README.rst" "README.adoc")))
 
-(defconst my/readme-candidates-re
-  (concat "\\`" (regexp-opt
-                 '("README.org" "README.md" "README" "README.txt"
-                   "Readme.md" "readme.md" "README.markdown"
-                   "README.rst" "README.adoc"))
-          "\\'"))
-
-(defun my/--readme-here-p ()
-  (let* ((dir   default-directory)
-         (mtime (file-attribute-modification-time (file-attributes dir)))
-         (hit   (gethash dir my/--readme-cache)))
-    (if (and hit (equal (car hit) mtime))
-        (cdr hit)
-      (let ((found (and (ignore-errors
-                          (directory-files dir nil my/readme-candidates-re t 1))
-                        t)))
-        (my/cache-cap! my/--readme-cache 256)
-        (puthash dir (cons mtime found) my/--readme-cache)
-        found))))
-
-(defun my/dar--cancel-timer ()
-  "Cancel pending dired-auto-readme idle timer (buffer-local)."
-  (when (timerp my/dar--timer)
-    (cancel-timer my/dar--timer)
-    (setq my/dar--timer nil)))
+(defun my/dired-readme-cancel-timer-h ()
+  (when (timerp my/dired-readme-timer)
+    (cancel-timer my/dired-readme-timer)
+    (setq my/dired-readme-timer nil)))
 
 (defun my/dired-auto-readme-maybe ()
   "Enable `dired-auto-readme-mode' on idle if a local README exists."
   (unless (or (file-remote-p default-directory)
               (and (fboundp 'dirvish-side-session-visible-p)
                    (eq (dirvish-side-session-visible-p) (selected-window))))
-    (my/dar--cancel-timer)
-    (let ((buf (current-buffer)))
-      (setq my/dar--timer
-            (run-with-idle-timer
-             0.2 nil
-             (lambda ()
-               (when (buffer-live-p buf)
-                 (with-current-buffer buf
-                   (when (and (derived-mode-p 'dired-mode)
-                              (get-buffer-window buf 'visible)
-                              (my/--readme-here-p))
-                     (dired-auto-readme-mode 1))))))))
-    (add-hook 'kill-buffer-hook #'my/dar--cancel-timer nil t)))
+    (my/dired-readme-cancel-timer-h)
+    (setq my/dired-readme-timer
+          (my/run-idle-in-buffer! 0.2
+            (when (and (derived-mode-p 'dired-mode)
+                       (get-buffer-window nil 'visible)
+                       (my/readme-here-p))
+              (dired-auto-readme-mode 1))))
+    (add-hook 'kill-buffer-hook #'my/dired-readme-cancel-timer-h nil t)))
 
 (use-package! page-break-lines
   :hook (dired-auto-readme-mode . page-break-lines-mode))
 
 ;; https://github.com/zsxh/emacs.d/blob/master/lisp/init-dired.el
 (after! dirvish
-  (defadvice! acml/dirvish-subtree-toggle (fn &rest args)
-    :around #'dirvish-subtree-toggle (save-excursion (apply fn args)))
+  (defadvice! my/dirvish-subtree-toggle-keep-point-a (fn &rest args)
+    :around #'dirvish-subtree-toggle
+    (save-excursion (apply fn args)))
   ;; Dirvish replaces the mode line, hiding the usual compilation indicator.
   ;; It resolves the `compiling' segment below to `dirvish-compiling-ml'.
   (defun dirvish-compiling-ml ()
@@ -82,15 +60,8 @@
                               'mouse-2 #'compilation-goto-in-progress-buffer))))
   (setq dirvish-mode-line-format '(:left (sort file-time symlink)
                                    :right (compiling omit yank index)))
-  (setq dirvish-attributes (append
-                            ;; The order of these attributes is insignificant, they are always
-                            ;; displayed in the same position.
-                            '(vc-state subtree-state nerd-icons collapse)
-                            ;; Other attributes are displayed in the order they appear in this list.
-                            ;; '(git-msg file-modes file-time file-size)
-                            '(file-size))
-        dirvish-side-attributes '(vc-state nerd-icons collapse ;; file-size
-                                  )
+  (setq dirvish-attributes '(vc-state subtree-state nerd-icons collapse file-size)
+        dirvish-side-attributes '(vc-state nerd-icons collapse)
         dirvish-header-line-format '(:left (path) :right (free-space))
         dirvish-hide-details '(dired dirvish dirvish-side)
         dirvish-hide-cursor '(dired dirvish dirvish-side)
@@ -108,11 +79,8 @@
         dirvish-subtree-prefix "  "
         dirvish-subtree-state-style 'nerd
         dirvish-window-fringe 8)
-  ;; (dirvish-peek-mode)
-  (advice-add #'dirvish-side :before
-              (defun my/dirvish-side-follow-bootstrap (&rest _)
-                (advice-remove #'dirvish-side #'my/dirvish-side-follow-bootstrap)
-                (dirvish-side-follow-mode +1))))
+  (add-transient-hook! #'dirvish-side
+    (dirvish-side-follow-mode +1)))
 
 (after! dirvish-side
   (setq dirvish-side-display-alist

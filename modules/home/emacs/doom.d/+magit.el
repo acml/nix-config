@@ -1,14 +1,11 @@
 ;;; $DOOMDIR/+magit.el --- Magit -*- lexical-binding: t; -*-
 
-(defvar my/magit-section-visibility-indicators nil
-  "Computed lazily inside `after! magit'.")
-
 (after! magit
   (setq transient-values '((magit-rebase "--autostash" "--autosquash")
                            (magit-pull   "--autostash" "--rebase"))
         magit-process-popup-time 3
-        my/magit-section-visibility-indicators `((magit-fringe-bitmap> . magit-fringe-bitmapv)
-                                                 (,(if (my/nerd-glyphs-p) "" "...") . t)))
+        magit-format-file-function #'magit-format-file-nerd-icons)
+
   (add-transient-hook! 'magit-status-mode-hook
     (magit-add-section-hook 'magit-status-sections-hook
                             'magit-insert-worktrees
@@ -16,13 +13,13 @@
     (magit-add-section-hook 'magit-status-sections-hook
                             'magit-insert-ignored-files
                             'magit-insert-untracked-files
-                            nil)
-    (setq magit-format-file-function #'magit-format-file-nerd-icons))
-  (add-hook 'magit-mode-hook
-            (defun my/magit-mode-setup-h ()
-              (setq-local left-fringe-width 16
-                          magit-section-visibility-indicators
-                          my/magit-section-visibility-indicators))))
+                            nil))
+
+  (setq-hook! 'magit-mode-hook
+    left-fringe-width 16
+    magit-section-visibility-indicators
+    `((magit-fringe-bitmap> . magit-fringe-bitmapv)
+      (,(if (my/nerd-glyphs-p) "\uf47c" "...") . t))))
 
 (after! magit-repos
   (setq magit-repository-directories
@@ -50,27 +47,22 @@
 (defun my/magit-todos-bootstrap ()
   (require 'magit-todos)
   (magit-todos-mode 1)
-  (when-let ((buf (magit-get-mode-buffer 'magit-status-mode)))
-    (with-current-buffer buf (magit-refresh))))
+  (when-let* ((buffer (magit-get-mode-buffer 'magit-status-mode)))
+    (with-current-buffer buffer (magit-refresh))))
 
-(defun my/magit-todos-once-h ()
-  (remove-hook 'magit-status-mode-hook #'my/magit-todos-once-h)
+(add-transient-hook! 'magit-status-mode-hook
   (run-with-idle-timer 0.5 nil #'my/magit-todos-bootstrap))
 
-(use-package! magit-todos
-  :defer t
-  :init
-  (add-hook 'magit-status-mode-hook #'my/magit-todos-once-h)
-  (map! (:leader :desc "List project todos" "p t" #'magit-todos-list))
-  :config (setq magit-todos-max-items 20
-                magit-todos-depth     3
-                magit-todos-update    t
-                magit-todos-scanner   #'magit-todos--scan-with-rg))
+(map! :leader :desc "List project todos" "p t" #'magit-todos-list)
+
+(after! magit-todos
+  (setq magit-todos-max-items 20
+        magit-todos-depth     3))
 
 (use-package! multi-magit
   :defer t
   :init
-  (map! (:leader :desc "Multi Magit" "g m" #'my/multi-magit-status))
+  (map! :leader :desc "Multi Magit" "g m" #'my/multi-magit-status)
   :config
   ;; Same columns as `magit-list-repositories'.
   (setq multi-magit-repolist-columns (default-value 'magit-repolist-columns))

@@ -1,12 +1,27 @@
 ;;; $DOOMDIR/+ui.el --- Appearance and themes -*- lexical-binding: t; -*-
 
+(setq doom-theme (if my/gui-p 'ef-eagle 'ef-dark))
+
+;; A daemon serves both kinds of frame, so pick the theme for each new one.
+(when (daemonp)
+  (add-hook! 'server-after-make-frame-hook
+    (defun my/theme-per-frame-h ()
+      (let ((theme (if (display-graphic-p) 'ef-eagle 'ef-dark)))
+        (unless (memq theme custom-known-themes)
+          (load-theme theme t t))       ; load, but don't enable yet
+        (unless (eq doom-theme theme)
+          (mapc #'disable-theme custom-enabled-themes)
+          (enable-theme theme)
+          (setq doom-theme theme)
+          (run-hooks 'doom-load-theme-hook))))))
+
 ;; :ui window-select settings, ignoring +numbers flag for now
 (after! ace-window
   (custom-set-faces!
     '(aw-leading-char-face
       :foreground "white" :background "red"
       :weight bold :height 2.5 :box (:line-width 10 :color "red")))
-  (setq aw-keys '(?a ?r ?s ?t ?d ?h ?n ?e ?i ?o ?w ?f ?p ?l ?u ?y)))
+  (setq aw-keys my/home-row-keys))
 
 (after! modus-themes
   (setq modus-themes-bold-constructs t

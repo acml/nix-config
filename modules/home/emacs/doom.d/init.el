@@ -20,8 +20,7 @@
   "Cached host name.")
 
 (defconst my/work-host-p
-  (or (string-equal-ignore-case my/host "DINA5CG52813LW")
-      (string-equal-ignore-case my/host "DINDRc4aBxuYR6T"))
+  (and (member-ignore-case my/host '("DINA5CG52813LW" "DINDRc4aBxuYR6T")) t)
   "Non-nil on the work machines.")
 
 (doom! :input

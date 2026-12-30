@@ -24,22 +24,10 @@
 ;;
 ;;; Code:
 
-(eval-when-compile
-  (require 'cl-lib)
-  (require 'xml))
-
-;;; Configuration Constants
+;;; Utility Functions
 
 (defconst work-project-config-file "proj.default.ini"
   "Name of the project configuration file.")
-
-(defconst work-makefile-extensions '("\\.igt\\'" "/GNUoptionsfile\\'")
-  "File patterns that should use 'makefile-gmake-mode'.")
-
-(defconst work-lzma-excluded-files '("Makefile.lzma")
-  "Files that should not be decompressed as LZMA.")
-
-;;; Utility Functions
 
 (defvar work--ini-cache (make-hash-table :test 'equal)
   "Cache of parsed INI files, keyed by (file . mtime).")
@@ -63,9 +51,7 @@ Cached by file modification time."
                         (value (string-trim (match-string 2))))
                     (unless (string-empty-p key)
                       (push (cons (intern key) value) parsed))))
-                (my/cache-cap! work--ini-cache 128)
-                (puthash cache-key parsed work--ini-cache)
-                parsed))
+                (puthash cache-key parsed work--ini-cache)))
           (error
            (message "Error parsing INI file %s: %s"
                     file-path (error-message-string err))
@@ -108,7 +94,7 @@ Returns a list of directory paths suitable for `magit-repository-directories`."
       (condition-case err
           (let ((parsed-xml (xml-parse-file xml-file)))
             (dolist (node (xml-get-children (car parsed-xml) 'component))
-              (when-let ((folder (xml-get-attribute-or-nil node 'folder)))
+              (when-let* ((folder (xml-get-attribute-or-nil node 'folder)))
                 (push (cons (expand-file-name (string-remove-prefix "/" folder) project-root) 0)
                       repositories))))
         (error
@@ -126,26 +112,34 @@ Returns a list of directory paths suitable for `magit-repository-directories`."
                           (file-attribute-modification-time
                            (file-attributes xml-file))))))
     (or (gethash key work--magit-repo-cache)
-        (progn
-          (my/cache-cap! work--magit-repo-cache 32)
-          (puthash key
-                   (work--collect-magit-repositories
-                    project-root main-folder xml-file)
-                   work--magit-repo-cache)))))
+        (puthash key
+                 (work--collect-magit-repositories
+                  project-root main-folder xml-file)
+                 work--magit-repo-cache))))
+
+(defun work--repo-dirs (&rest modes)
+  "Return the project's repo dirs.
+In a buffer derived from one of MODES, fall back to the ones it remembers."
+  (or (work--magit-project-repo-dirs)
+      (and (apply #'derived-mode-p modes)
+           work--magit-repo-dirs)))
+
+(defun work--call-with-repos (dirs buffer-name fn args)
+  "Apply FN to ARGS with DIRS as `magit-repository-directories'.
+Remember DIRS, for refreshes, in the buffer FN returns, or else BUFFER-NAME."
+  (let* ((magit-repository-directories (or dirs magit-repository-directories))
+         (result (apply fn args)))
+    (when dirs
+      (when-let* ((buffer (get-buffer (if (bufferp result) result buffer-name))))
+        (with-current-buffer buffer
+          (setq work--magit-repo-dirs dirs))))
+    result))
 
 (defadvice! work--enhance-magit-repositories (fn &rest args)
   "Use project-specific repository directories when available."
   :around #'magit-repolist-setup
-  (let* ((dirs (or (work--magit-project-repo-dirs)
-                   ;; re-invoked from inside the repolist buffer
-                   (and (derived-mode-p 'magit-repolist-mode)
-                        work--magit-repo-dirs)))
-         (magit-repository-directories (or dirs magit-repository-directories))
-         (buf (apply fn args)))
-    (when dirs
-      (when-let ((b (or buf (get-buffer "*Magit Repositories*"))))
-        (with-current-buffer b (setq work--magit-repo-dirs dirs))))
-    buf))
+  (work--call-with-repos (work--repo-dirs 'magit-repolist-mode)
+                         "*Magit Repositories*" fn args))
 
 (defadvice! work--enhance-magit-repolist-refresh (fn &rest args)
   "Keep project-specific repo dirs on refresh (`g')."
@@ -249,11 +243,7 @@ CALLBACK receives a (FILE . TYPE) alist, in the current buffer."
 
 (after! multi-magit
   (defun work--multi-magit-repo-dirs ()
-    "Project repo dirs, falling back to the buffer-local ones."
-    (or (work--magit-project-repo-dirs)
-        (and (derived-mode-p 'multi-magit-repolist-mode
-                             'multi-magit-branchlist-mode)
-             work--magit-repo-dirs)))
+    (work--repo-dirs 'multi-magit-repolist-mode 'multi-magit-branchlist-mode))
 
   (defadvice! work--project-multi-magit-repositories (fn)
     "Return the current project's repositories, if it configures any."
@@ -265,24 +255,14 @@ CALLBACK receives a (FILE . TYPE) alist, in the current buffer."
   (defadvice! work--enhance-multi-magit-repositories (fn &rest args)
     "Use project-specific repository directories in multi-magit repolist."
     :around #'multi-magit-list-repositories
-    (let* ((dirs (work--multi-magit-repo-dirs))
-           (magit-repository-directories (or dirs magit-repository-directories))
-           (res (apply fn args)))
-      (when dirs
-        (when-let ((b (get-buffer "*Multi-Magit Repositories*")))
-          (with-current-buffer b (setq work--magit-repo-dirs dirs))))
-      res))
+    (work--call-with-repos (work--multi-magit-repo-dirs)
+                           "*Multi-Magit Repositories*" fn args))
 
   (defadvice! work--enhance-multi-magit-branches (fn &rest args)
     "Use project-specific repository directories in multi-magit branchlist."
     :around #'multi-magit-list-branches
-    (let* ((dirs (work--multi-magit-repo-dirs))
-           (magit-repository-directories (or dirs magit-repository-directories))
-           (res (apply fn args)))
-      (when dirs
-        (when-let ((b (get-buffer "*Multi-Magit Branches*")))
-          (with-current-buffer b (setq work--magit-repo-dirs dirs))))
-      res)))
+    (work--call-with-repos (work--multi-magit-repo-dirs)
+                           "*Multi-Magit Branches*" fn args)))
 
 ;;; Projectile Integration
 
@@ -291,6 +271,12 @@ CALLBACK receives a (FILE . TYPE) alist, in the current buffer."
 DIR defaults to current project root."
   (and (projectile-verify-files required-files dir)
        (not (cl-some (lambda (f) (projectile-verify-file f dir)) excluded-files))))
+
+(defun work--logged-build (command)
+  "Run COMMAND in parallel, logging to a timestamped file under log/."
+  (concat "set -o pipefail && mkdir -p log && unbuffer " command
+          " -j $(( $(nproc)*2 )) -l $(nproc --ignore=1) -s"
+          " |& tee log/build-$(date -Iseconds).log"))
 
 (after! projectile
   (add-to-list 'projectile-project-root-files-bottom-up "cp1200")
@@ -314,7 +300,7 @@ DIR defaults to current project root."
   (projectile-register-project-type 'cm12435 #'work--cm12435-project-p
                                     :project-file "cp1200"
                                     :compilation-dir "cp1200/cp1243-5/csd"
-                                    :compile "set -o pipefail && mkdir -p log && unbuffer make -j $(( $(nproc)*2 )) -l $(nproc --ignore=1) -s |& tee log/build-$(date -Iseconds).log")
+                                    :compile (work--logged-build "make"))
 
   ;; CP12431 Project Type
   (defun work--cp12431-project-p (&optional dir)
@@ -326,7 +312,7 @@ DIR defaults to current project root."
   (projectile-register-project-type 'cp12431 #'work--cp12431-project-p
                                     :project-file "cp1200"
                                     :compilation-dir "cp1200/cp1243-1/csd"
-                                    :compile "set -o pipefail && mkdir -p log && unbuffer make -j $(( $(nproc)*2 )) -l $(nproc --ignore=1) -s |& tee log/build-$(date -Iseconds).log")
+                                    :compile (work--logged-build "make"))
 
   ;; Git DT Project Type
   (defun work--git-dt-compilation-dir ()
@@ -338,46 +324,38 @@ DIR defaults to current project root."
   (projectile-register-project-type 'git_dt (list work-project-config-file)
                                     :project-file work-project-config-file
                                     :compilation-dir #'work--git-dt-compilation-dir
-                                    :compile "set -o pipefail && mkdir -p log && unbuffer ./docker_make.sh -j $(( $(nproc)*2 )) -l $(nproc --ignore=1) -s |& tee log/build-$(date -Iseconds).log"
+                                    :compile (work--logged-build "./docker_make.sh")
                                     :configure "git dt checkout -f"))
 
 ;;; File Type Associations
 (add-to-list 'auto-mode-alist '("\\.fct\\'" . c-mode))
-(setq auto-mode-alist
-      (nconc (mapcar (lambda (ext) (cons ext 'makefile-gmake-mode))
-                     work-makefile-extensions)
-             auto-mode-alist))
+(add-to-list 'auto-mode-alist '("\\.igt\\'" . makefile-gmake-mode))
+(add-to-list 'auto-mode-alist '("/GNUoptionsfile\\'" . makefile-gmake-mode))
 
 ;;; Compression Handling
 
-;; jka-compr advice: the cheap `member` becomes O(1) and avoids `file-name-nondirectory'
-(defconst work-lzma-excluded-set
-  (let ((h (make-hash-table :test 'equal)))
-    (dolist (f work-lzma-excluded-files) (puthash f t h))
-    h))
-
-(defadvice! work--jka-compr-skip-excluded (fn filename)
+(defadvice! work--jka-compr-skip-makefile-a (fn filename)
+  "Don't treat Makefile.lzma as an LZMA-compressed file."
   :around #'jka-compr-get-compression-info
   (unless (and filename
-               (gethash (file-name-nondirectory filename) work-lzma-excluded-set))
+               (equal (file-name-nondirectory filename) "Makefile.lzma"))
     (funcall fn filename)))
 
 ;;; Search Integration
 
 (after! consult
-  (defvar work--ripgrep-extra
-    " --pre-glob 'Makefile.lzma' --pre 'cat'")
-  (defadvice! work--enhance-consult-ripgrep (fn &rest args)
+  (defadvice! work--consult-ripgrep-read-makefile-a (fn &rest args)
+    "Search Makefile.lzma as plain text."
     :around #'consult--ripgrep-make-builder
     (let ((consult-ripgrep-args
-           (concat consult-ripgrep-args work--ripgrep-extra)))
+           (concat consult-ripgrep-args " --pre-glob 'Makefile.lzma' --pre 'cat'")))
       (apply fn args))))
 
 ;;; GPT Integration
 
 ;; gptel hardcodes github.com for Copilot auth (karthink/gptel#1580); send it
 ;; to the enterprise instead.
-(defun my/gptel-ghe-url-a (args)
+(defun work--gptel-ghe-url-a (args)
   (cons (thread-last (car args)
                      (string-replace "https://github.com/login/"
                                      "https://siemens.ghe.com/login/")
@@ -386,7 +364,7 @@ DIR defaults to current project root."
         (cdr args)))
 
 (after! gptel
-  (advice-add 'gptel--url-retrieve :filter-args #'my/gptel-ghe-url-a)
+  (advice-add 'gptel--url-retrieve :filter-args #'work--gptel-ghe-url-a)
   ;; Keep github.com tokens apart from the enterprise ones.
   (setq gptel-gh-github-token-file (concat doom-cache-dir "copilot-chat/ghe-github-token")
         gptel-gh-token-file (concat doom-cache-dir "copilot-chat/ghe-token"))
